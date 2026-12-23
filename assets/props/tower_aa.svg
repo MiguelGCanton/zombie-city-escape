@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" shape-rendering="crispEdges">
+  <!-- Dedicated Anti-Air / Anti-Alien Ship SAM Tower (16-bit Pixel Art) -->
+  <!-- Heavy concrete bunker pad -->
+  <rect x="8" y="32" width="32" height="10" fill="#0f172a"/>
+  <rect x="10" y="34" width="28" height="6" fill="#475569"/>
+  <rect x="12" y="30" width="24" height="6" fill="#64748b"/>
+  <!-- Rotating turret base -->
+  <rect x="16" y="22" width="16" height="10" fill="#0f172a"/>
+  <rect x="18" y="24" width="12" height="6" fill="#0ea5e9"/>
+  <!-- Twin upward-angled SAM missile pods -->
+  <rect x="8" y="14" width="10" height="10" fill="#0f172a"/>
+  <rect x="10" y="16" width="6" height="6" fill="#334155"/>
+  <rect x="11" y="12" width="2" height="4" fill="#f43f5e"/>
+  <rect x="14" y="12" width="2" height="4" fill="#f43f5e"/>
+
+  <rect x="30" y="14" width="10" height="10" fill="#0f172a"/>
+  <rect x="32" y="16" width="6" height="6" fill="#334155"/>
+  <rect x="33" y="12" width="2" height="4" fill="#f43f5e"/>
+  <rect x="36" y="12" width="2" height="4" fill="#f43f5e"/>
+
+  <!-- Center Anti-Ship Radar Dish -->
+  <rect x="20" y="8" width="8" height="8" fill="#0f172a"/>
+  <rect x="21" y="9" width="6" height="6" fill="#38bdf8"/>
+  <rect x="23" y="6" width="2" height="4" fill="#e0f2fe"/>
+  <rect x="22" y="4" width="4" height="2" fill="#e879f9"/>
+</svg>

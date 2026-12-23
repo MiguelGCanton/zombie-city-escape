@@ -1,7 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" fill="#334155"/>
+  <defs>
+    <linearGradient id="rd-asph" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="50%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" fill="url(#rd-asph)"/>
   <rect x="0" y="0" width="64" height="5" fill="#64748b"/>
-  <rect x="0" y="59" width="64" height="5" fill="#64748b"/>
-  <line x1="6" y1="32" x2="26" y2="32" stroke="#facc15" stroke-width="3"/>
-  <line x1="38" y1="32" x2="58" y2="32" stroke="#facc15" stroke-width="3"/>
+  <rect x="0" y="59" width="64" height="5" fill="#475569"/>
+  <!-- Road cracks -->
+  <polyline points="14,14 22,20 18,27" fill="none" stroke="#0f172a" stroke-width="1.4" opacity="0.65"/>
+  <polyline points="48,48 42,40 46,35" fill="none" stroke="#0f172a" stroke-width="1.4" opacity="0.65"/>
+  <!-- Center dashes -->
+  <rect x="6" y="30" width="20" height="4" rx="1" fill="#facc15"/>
+  <rect x="38" y="30" width="20" height="4" rx="1" fill="#facc15"/>
 </svg>

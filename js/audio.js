@@ -102,6 +102,36 @@ window.AudioFX = (() => {
     alarm() {
       tone(440, 0.16, 'sawtooth', 0.07, 320);
       setTimeout(() => tone(320, 0.16, 'sawtooth', 0.07, 440), 180);
+    },
+    emp() {
+      tone(920, 0.28, 'sine', 0.1, 140);
+      tone(460, 0.34, 'triangle', 0.08, 70);
+      noise(0.18, 0.07);
+    },
+    airstrike() {
+      tone(680, 0.24, 'sawtooth', 0.06, 150);
+      setTimeout(() => {
+        noise(0.38, 0.18);
+        tone(110, 0.4, 'sawtooth', 0.13, 28);
+      }, 120);
+    },
+    powerup() {
+      tone(440, 0.09, 'triangle', 0.08, 660);
+      setTimeout(() => tone(660, 0.11, 'triangle', 0.08, 880), 65);
+      setTimeout(() => tone(880, 0.14, 'sine', 0.08, 1175), 130);
+    },
+    levelup() {
+      [523, 659, 784, 1046, 1318].forEach((f, i) => {
+        setTimeout(() => tone(f, 0.15, 'triangle', 0.085), i * 80);
+      });
+    },
+    uiClick() {
+      tone(620, 0.04, 'sine', 0.045, 780);
+    },
+    bossRoar() {
+      noise(0.35, 0.13);
+      tone(135, 0.42, 'sawtooth', 0.12, 48);
+      setTimeout(() => tone(98, 0.3, 'triangle', 0.1, 38), 110);
     }
   };
 })();

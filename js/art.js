@@ -1,63 +1,408 @@
-// Sprite-backed 2D illustration engine powered by assets/ SVG sprites + live Canvas animations
+// Sprite-backed 2.5D Isometric Illustration Engine powered by assets/ SVG sprites + live Canvas FX
 window.Art = (() => {
-  function drawShadow(ctx, x, y, rx, ry) {
+  function clamp01(v) {
+    return Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
+  }
+
+  function drawShadow(ctx, x, y, rx, ry, alpha = 0.4) {
     ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    ctx.fillStyle = `rgba(4, 7, 14, ${alpha})`;
     ctx.beginPath();
     ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  // Draw one of 12 zombie types using assets/zombies/<type>.svg
+  function drawFloatingBar(ctx, x, y, w, ratio, color = '#22c55e', bg = 'rgba(0,0,0,0.65)') {
+    const r = clamp01(ratio);
+    const bw = Math.max(10, w || 24);
+    const bh = 4;
+    const bx = x - bw / 2;
+    const by = y;
+    ctx.save();
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(bx - 1, by - 1, bw + 2, bh + 2, 2);
+    ctx.fill();
+    if (r > 0) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw * r, bh, 1.5);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(bx, by, bw * r, 1);
+    }
+    ctx.restore();
+  }
+
+  function drawTelegraph(ctx, x, y, rx, ry, progress, color = '#ef4444', label = '') {
+    const p = clamp01(progress);
+    const radX = Math.max(6, rx || 36);
+    const radY = Math.max(4, ry || 18);
+    ctx.save();
+    // Outer danger perimeter
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.12 + 0.08 * p;
+    ctx.beginPath();
+    ctx.ellipse(x, y, radX, radY, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Expanding inner fill sweep
+    ctx.globalAlpha = 0.28 + 0.22 * p;
+    ctx.beginPath();
+    ctx.ellipse(x, y, Math.max(2, radX * p), Math.max(1, radY * p), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp outer dashed ring
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.ellipse(x, y, radX, radY, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Inner bright ring edge
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(x, y, Math.max(2, radX * p), Math.max(1, radY * p), 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (label) {
+      ctx.globalAlpha = 0.96;
+      ctx.font = '900 10.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+      ctx.lineWidth = 3;
+      ctx.strokeText(label, x, y - radY - 9);
+      ctx.fillStyle = '#fef2f2';
+      ctx.fillText(label, x, y - radY - 9);
+    }
+    ctx.restore();
+  }
+
+  function drawDecal(ctx, x, y, type, life = 1, scale = 1) {
+    const alpha = clamp01(life);
+    if (alpha <= 0.01) return;
+    const s = scale || 1;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+
+    if (type === 'crater') {
+      const img = window.Assets && Assets.get('env:crater');
+      if (img) {
+        const w = 64 * s;
+        const h = 40 * s;
+        ctx.drawImage(img, -w / 2, -h / 2, w, h);
+      } else {
+        ctx.fillStyle = 'rgba(28, 25, 23, 0.85)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 24 * s, 12 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(9, 13, 22, 0.9)';
+        ctx.beginPath();
+        ctx.ellipse(0, 1, 13 * s, 6.5 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (type === 'acid') {
+      ctx.fillStyle = 'rgba(132, 204, 22, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 26 * s, 13 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(190, 242, 100, 0.72)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(217, 249, 157, 0.65)';
+      ctx.beginPath();
+      ctx.arc(-6 * s, -2 * s, 2.2 * s, 0, Math.PI * 2);
+      ctx.arc(7 * s, 3 * s, 1.8 * s, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (type === 'scorch') {
+      const grad = ctx.createRadialGradient(0, 0, 2 * s, 0, 0, 24 * s);
+      grad.addColorStop(0, 'rgba(9, 13, 22, 0.82)');
+      grad.addColorStop(0.6, 'rgba(41, 37, 36, 0.48)');
+      grad.addColorStop(1, 'rgba(28, 25, 23, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 24 * s, 12 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (type === 'tracks') {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.48)';
+      ctx.fillRect(-10 * s, -6 * s, 20 * s, 3 * s);
+      ctx.fillRect(-10 * s, 3 * s, 20 * s, 3 * s);
+    }
+    ctx.restore();
+  }
+
+  function drawPropFallback(ctx, key, size) {
+    const r = size * 0.38;
+    if (key === 'fx:flare') {
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.55, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath(); ctx.arc(0, -2, r * 0.28, 0, Math.PI * 2); ctx.fill();
+    } else if (key === 'prop:mine') {
+      ctx.fillStyle = '#334155';
+      ctx.beginPath(); ctx.ellipse(0, 2, r * 0.9, r * 0.52, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2); ctx.fill();
+    } else if (key === 'prop:console') {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-r * 0.7, -r * 0.7, r * 1.4, r * 1.4);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-r * 0.4, -r * 0.4, r * 0.8, r * 0.5);
+    } else if (key === 'prop:supply_drop' || key === 'prop:crate') {
+      ctx.fillStyle = key === 'prop:supply_drop' ? '#0284c7' : '#92400e';
+      ctx.fillRect(-r * 0.75, -r * 0.65, r * 1.5, r * 1.3);
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 1.6;
+      ctx.strokeRect(-r * 0.75, -r * 0.65, r * 1.5, r * 1.3);
+    } else if (key === 'prop:barricade') {
+      ctx.fillStyle = '#a16207';
+      ctx.beginPath(); ctx.roundRect(-r * 1.1, -r * 0.45, r * 2.2, r * 0.9, 4); ctx.fill();
+    } else if (key === 'env:hill') {
+      ctx.fillStyle = 'rgba(202, 138, 4, 0.5)';
+      ctx.beginPath(); ctx.ellipse(0, 0, r * 1.3, r * 0.75, 0, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.65, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function drawProp(ctx, x, y, key, opts = {}) {
+    const scale = opts.scale !== undefined ? opts.scale : 1;
+    const alpha = opts.alpha !== undefined ? opts.alpha : 1;
+    const rotation = opts.rotation || 0;
+    const pulse = opts.pulse || 0;
+    const hitFlash = opts.hitFlash || 0;
+
+    const isGround = key === 'env:crater' || key === 'env:hill' || key === 'env:trench';
+    const baseDims = {
+      'prop:hazard_barrel_toxic': [52, 52],
+      'prop:supply_drop': [56, 56],
+      'prop:console': [48, 48],
+      'prop:barricade': [56, 38],
+      'prop:mine': [34, 34],
+      'prop:turret_mini': [44, 44],
+      'prop:crate': [42, 42],
+      'fx:flare': [40, 40],
+      'env:crater': [64, 40],
+      'env:hill': [80, 56],
+      'env:trench': [64, 40]
+    }[key] || [46, 46];
+
+    const pulseMult = pulse > 0 ? 1 + 0.06 * Math.sin(pulse) : 1;
+    const w = baseDims[0] * scale * pulseMult;
+    const h = baseDims[1] * scale * pulseMult;
+
+    if (!isGround) {
+      drawShadow(ctx, x, y + h * 0.34, w * 0.34, h * 0.14, 0.38 * alpha);
+    }
+
+    ctx.save();
+    ctx.globalAlpha = clamp01(alpha);
+    ctx.translate(x, y);
+    if (rotation) ctx.rotate(rotation);
+
+    if (key === 'fx:flare') {
+      const flareGlow = ctx.createRadialGradient(0, -2, 2, 0, -2, w * 0.72);
+      flareGlow.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+      flareGlow.addColorStop(0.5, 'rgba(239, 68, 68, 0.28)');
+      flareGlow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = flareGlow;
+      ctx.beginPath();
+      ctx.arc(0, -2, w * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const img = window.Assets && Assets.get(key);
+    if (img) {
+      if (hitFlash > 0) ctx.filter = 'brightness(2.2) saturate(0.3)';
+      ctx.drawImage(img, -w / 2, -h / 2, w, h);
+      ctx.filter = 'none';
+    } else {
+      drawPropFallback(ctx, key, Math.max(w, h));
+    }
+
+    if (hitFlash > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.45, hitFlash * 2)})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.min(w, h) * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawAtmosphere(ctx, w, h, t, opts = {}) {
+    const mode = opts.mode || 'baseDefense';
+    const intensity = clamp01(opts.intensity !== undefined ? opts.intensity : 0.5);
+    const night = !!opts.night;
+    const tint = opts.tint || null;
+
+    ctx.save();
+    // Subtle mood tint
+    if (tint) {
+      ctx.fillStyle = tint;
+      ctx.fillRect(0, 0, w, h);
+    } else if (night) {
+      ctx.fillStyle = `rgba(8, 15, 36, ${0.14 + intensity * 0.14})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Soft edge vignette (lightweight radial gradient)
+    const vigAlpha = (night ? 0.44 : 0.24) + intensity * 0.14;
+    const vig = ctx.createRadialGradient(w * 0.5, h * 0.48, Math.min(w, h) * 0.32, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, `rgba(4, 7, 14, ${vigAlpha.toFixed(2)})`);
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+
+    // Lightweight deterministic atmospheric motes (< 30 particles)
+    const count = mode === 'map' ? 18 : mode === 'explore' ? 20 : mode === 'lane' ? 22 : 24;
+    for (let i = 0; i < count; i++) {
+      const seedA = ((i * 73 + 19) % 100) / 100;
+      const seedB = ((i * 41 + 7) % 100) / 100;
+      let px, py, r, col;
+
+      if (mode === 'lane') {
+        px = (seedA * w + t * 24) % w;
+        py = (seedB * h + t * (90 + (i % 5) * 22)) % h;
+        r = 1.1 + (i % 3) * 0.45;
+        col = i % 4 === 0 ? 'rgba(251, 146, 60, 0.38)' : 'rgba(203, 213, 225, 0.22)';
+      } else if (mode === 'explore') {
+        px = (seedA * w + Math.sin(t * 0.7 + i) * 14 + w) % w;
+        py = (seedB * h + Math.cos(t * 0.5 + i * 1.3) * 10 + h) % h;
+        r = 1.0 + (i % 2) * 0.6;
+        col = i % 3 === 0 ? 'rgba(56, 189, 248, 0.28)' : 'rgba(226, 232, 240, 0.2)';
+      } else if (mode === 'map') {
+        px = (seedA * w + t * (12 + (i % 4) * 4)) % w;
+        py = (seedB * h + Math.sin(t * 0.6 + i) * 8 + h) % h;
+        r = 1.4 + (i % 3) * 0.5;
+        col = i % 5 === 0 ? 'rgba(248, 113, 113, 0.28)' : 'rgba(148, 163, 184, 0.18)';
+      } else {
+        // baseDefense: drifting embers & ash
+        px = (seedA * w + t * (14 + (i % 3) * 6) + Math.sin(t + i) * 10) % w;
+        py = (h - ((seedB * h + t * (18 + (i % 4) * 5)) % h));
+        r = 1.2 + (i % 3) * 0.55;
+        col = i % 3 === 0 ? 'rgba(251, 146, 60, 0.48)' : 'rgba(203, 213, 225, 0.22)';
+      }
+
+      ctx.globalAlpha = 0.45 + 0.55 * intensity;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Draw one of 13 zombie types (12 standard + city_boss) using assets/zombies/<type>.svg
   function drawZombie(ctx, x, y, type, t, opts = {}) {
     const scale = opts.scale || 1;
     const hitFlash = opts.hitFlash || 0;
-    const facing = opts.facing || -1;
+    const facing = opts.facing !== undefined ? opts.facing : -1;
     const isFast = type === 'runner' || type === 'stalker' || type === 'crawler';
-    const isBig = type === 'brute' || type === 'boss' || type === 'juggernaut';
-    const walk = Math.sin(t * (isFast ? 14 : isBig ? 5 : 8) + x * 0.05);
-    const bob = Math.abs(walk) * (isFast ? 3.2 : 1.8);
-    const size = (type === 'boss' ? 62 : type === 'juggernaut' || type === 'brute' ? 50 : type === 'crawler' ? 36 : 40) * scale;
+    const isShip = type === 'alien_saucer';
+    const isBig = type === 'brute' || type === 'boss' || type === 'juggernaut' || type === 'city_boss';
+    const walk = Math.sin(t * (isFast ? 14 : isShip ? 4 : isBig ? 5 : 8) + x * 0.05);
+    const bob = isShip ? (28 + Math.sin(t * 4.5 + x * 0.04) * 5) : Math.abs(walk) * (isFast ? 3.2 : isBig ? 2.4 : 1.8);
+    const baseSize = type === 'city_boss'
+      ? 68
+      : type === 'boss'
+      ? 62
+      : isShip
+      ? 54
+      : (type === 'juggernaut' || type === 'brute')
+      ? 50
+      : type === 'crawler'
+      ? 36
+      : 40;
+    const size = baseSize * scale;
+
+    // Grounded isometric contact shadow
+    drawShadow(
+      ctx,
+      x,
+      y + size * (type === 'crawler' ? 0.22 : 0.36),
+      size * (type === 'city_boss' ? 0.36 : 0.30),
+      size * 0.11,
+      type === 'city_boss' ? 0.5 : 0.38
+    );
+
+    if (type === 'city_boss' || type === 'boss') {
+      ctx.save();
+      ctx.strokeStyle = `rgba(239, 68, 68, ${0.35 + 0.2 * Math.sin(t * 5)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(x, y + size * 0.34, size * 0.44, size * 0.16, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(x, y - bob);
     if (facing < 0) ctx.scale(-1, 1);
+    if (isFast) ctx.rotate(walk * 0.045);
 
-    const img = window.Assets && Assets.get(`zombie:${type}`);
+    const assetKey = type.startsWith('alien_') ? `alien:${type}` : `zombie:${type}`;
+    const img = window.Assets && Assets.get(assetKey);
     if (img) {
       if (hitFlash > 0) ctx.filter = 'brightness(2.4) saturate(0.2)';
       ctx.drawImage(img, -size / 2, -size / 2, size, size);
       ctx.filter = 'none';
     } else {
-      ctx.fillStyle = hitFlash > 0 ? '#ffffff' : '#6ea85c';
+      ctx.fillStyle = hitFlash > 0 ? '#ffffff' : type === 'city_boss' ? '#581c87' : '#6ea85c';
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(0, 0, size * 0.3, 0, Math.PI * 2);
+      ctx.arc(0, 0, size * 0.32, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
     }
 
-    // Screamer aura pulse
+    if (hitFlash > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.45, hitFlash * 2.2)})`;
+      ctx.beginPath();
+      ctx.arc(0, -size * 0.06, size * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    // Type-specific live FX accents
     if (type === 'screamer') {
-      const r = 16 + ((t * 36) % 28);
-      ctx.strokeStyle = `rgba(240, 171, 252, ${Math.max(0, 0.7 - r / 44)})`;
+      const r = 14 + ((t * 36) % 28);
+      ctx.strokeStyle = `rgba(240, 171, 252, ${Math.max(0, 0.72 - r / 44)})`;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.arc(0, -size * 0.12, r, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (type === 'exploder') {
+      const pulse = 0.22 + 0.18 * Math.sin(t * 10);
+      ctx.fillStyle = `rgba(251, 146, 60, ${pulse})`;
+      ctx.beginPath();
+      ctx.arc(0, 2, size * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (type === 'necromancer') {
+      ctx.strokeStyle = `rgba(52, 211, 153, ${0.28 + 0.2 * Math.sin(t * 6)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(size * 0.26, -size * 0.28, 6 * scale, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();
 
-    // Health bar above damaged zombie
+    // Health bar above damaged zombie (shifted up for flying ships)
     if (opts.hp !== undefined && opts.maxHp !== undefined && opts.hp < opts.maxHp) {
       const bw = Math.max(22, size * 0.72);
-      const bh = 4;
-      const bx = x - bw / 2;
-      const by = y - size * 0.54 - 5;
-      ctx.fillStyle = 'rgba(0,0,0,0.78)';
-      ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
       const ratio = Math.max(0, opts.hp / opts.maxHp);
-      ctx.fillStyle = ratio > 0.5 ? '#22c55e' : ratio > 0.25 ? '#f59e0b' : '#ef4444';
-      ctx.fillRect(bx, by, bw * ratio, bh);
+      const col = isShip ? '#e879f9' : ratio > 0.5 ? '#22c55e' : ratio > 0.25 ? '#f59e0b' : '#ef4444';
+      drawFloatingBar(ctx, x, y - (isShip ? bob : 0) - size * 0.54 - 5, bw, ratio, col, 'rgba(0,0,0,0.78)');
     }
   }
 
@@ -65,17 +410,25 @@ window.Art = (() => {
   function drawSurvivor(ctx, x, y, t, opts = {}) {
     const scale = opts.scale || 1;
     const size = 34 * scale;
-    const bob = Math.abs(Math.sin(t * 10 + x * 0.1)) * 2;
+    const stride = Math.sin(t * 10 + x * 0.1);
+    const bob = Math.abs(stride) * 2.2;
+
+    drawShadow(ctx, x, y + size * 0.34, size * 0.30, size * 0.11, 0.38);
+
     ctx.save();
     ctx.translate(x, y - bob);
+    ctx.rotate(stride * 0.04);
     const img = window.Assets && Assets.get('unit:survivor');
     if (img) {
       ctx.drawImage(img, -size / 2, -size / 2, size, size);
     } else {
       ctx.fillStyle = opts.color || '#2563eb';
-      ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(0, 0, 10 * scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     if (opts.badge) {
+      ctx.rotate(-stride * 0.04);
       ctx.font = 'bold 9.5px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(15,23,42,0.88)';
@@ -93,72 +446,178 @@ window.Art = (() => {
     const locked = opts.locked || false;
     const size = 94 * scale;
 
+    drawShadow(ctx, x, y + 25 * scale, 40 * scale, 13 * scale, 0.36);
+
     ctx.save();
     ctx.translate(x, y);
     if (hovered) {
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 2.5;
+      const glow = 0.72 + 0.28 * Math.sin(t * 7);
+      ctx.strokeStyle = `rgba(56, 189, 248, ${glow})`;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.ellipse(0, 22 * scale, 48 * scale, 17 * scale, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 22 * scale, 49 * scale, 18 * scale, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     const img = window.Assets && Assets.get(`building:${type}`);
     if (img) {
+      ctx.save();
       if (locked) ctx.filter = 'grayscale(0.75) brightness(0.75)';
       ctx.drawImage(img, -size / 2, -size / 2, size, size);
       ctx.filter = 'none';
+      ctx.restore();
     } else {
       ctx.fillStyle = '#334155';
-      ctx.fillRect(-34, -22, 68, 44);
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-34 * scale, -22 * scale, 68 * scale, 44 * scale);
+      ctx.strokeRect(-34 * scale, -22 * scale, 68 * scale, 44 * scale);
     }
-    ctx.restore();
-  }
 
-  // Draw Defense Tower using assets/props/tower_<type>.svg
-  function drawTower(ctx, x, y, type, level, angle, t) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.save();
-    ctx.rotate(angle);
-    const img = window.Assets && Assets.get(`tower:${type}`);
-    if (img) {
-      ctx.drawImage(img, -24, -24, 48, 48);
-    } else {
-      ctx.fillStyle = '#475569';
-      ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
-
-    for (let i = 0; i < level; i++) {
-      ctx.fillStyle = '#facc15';
+    // Subtle rooftop beacon pulse on special/key buildings
+    if (!locked && (type === 'radiotower' || type === 'base' || type === 'helipad')) {
+      const bp = 0.35 + 0.45 * (0.5 + 0.5 * Math.sin(t * 4.5));
+      ctx.fillStyle = type === 'radiotower'
+        ? `rgba(56, 189, 248, ${bp})`
+        : type === 'helipad'
+        ? `rgba(74, 222, 128, ${bp})`
+        : `rgba(34, 197, 94, ${bp})`;
+      const by = type === 'radiotower' ? -35 * scale : type === 'base' ? -41 * scale : -19 * scale;
+      const bx = type === 'base' ? 11 * scale : 0;
       ctx.beginPath();
-      ctx.arc(-10 + i * 10, 19, 3, 0, Math.PI * 2);
+      ctx.arc(bx, by, 4.5 * scale, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
-  // Draw Numbered Barrel using assets/props/barrel_*.svg
+  // Draw Defense Tower: static armored base pad + rotating turret head + level chevrons + muzzle glow
+  function drawTower(ctx, x, y, type, level = 1, angle = 0, t = 0) {
+    const isMini = type === 'mini';
+    const padRx = isMini ? 16 : 21;
+    const padRy = isMini ? 9 : 11.5;
+
+    // Ground contact shadow
+    drawShadow(ctx, x, y + 6, padRx + 3, padRy + 2, 0.45);
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // 1. Static Armored Isometric Base Pad
+    const accent = {
+      mg: '#facc15',
+      sniper: '#38bdf8',
+      flame: '#f97316',
+      tesla: '#818cf8',
+      mini: '#fbbf24'
+    }[type] || '#94a3b8';
+
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#090d16';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 4, padRx, padRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, padRx - 2, padRy - 1.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Corner anchor bolts on static pad
+    ctx.fillStyle = '#cbd5e1';
+    for (const [bx, by] of [[-padRx * 0.62, -2], [padRx * 0.62, -2], [-padRx * 0.45, 5], [padRx * 0.45, 5]]) {
+      ctx.beginPath(); ctx.arc(bx, by, 1.3, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 2. Rotating Turret Head
+    ctx.save();
+    ctx.translate(0, -3);
+    ctx.rotate(angle);
+    const imgKey = isMini ? 'prop:turret_mini' : `tower:${type}`;
+    const img = window.Assets && (Assets.get(imgKey) || (isMini ? Assets.get('tower:mg') : null));
+    const headSize = isMini ? 40 : 48;
+    if (img) {
+      ctx.drawImage(img, -headSize / 2, -headSize / 2, headSize, headSize);
+    } else {
+      ctx.fillStyle = '#475569';
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(0, 0, headSize * 0.34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = accent;
+      ctx.fillRect(4, -3, headSize * 0.36, 6);
+    }
+
+    // Subtle muzzle / core glow
+    const glowAlpha = 0.25 + 0.2 * Math.sin(t * 7 + x);
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = glowAlpha;
+    if (type === 'tesla') {
+      ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
+    } else {
+      const tipX = type === 'sniper' ? 22 : isMini ? 16 : 19;
+      ctx.beginPath(); ctx.arc(tipX, 0, 4.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    // 3. Level Stars / Chevrons
+    const lv = Math.max(1, Math.floor(level || 1));
+    const startX = -((lv - 1) * 9) / 2;
+    for (let i = 0; i < lv; i++) {
+      const sx = startX + i * 9;
+      const sy = 18;
+      ctx.fillStyle = '#090d16';
+      ctx.beginPath(); ctx.arc(sx, sy, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath(); ctx.arc(sx, sy, 2.7, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Draw Numbered Barrel using assets/props/barrel_*.svg (including 'toxic')
   function drawBarrel(ctx, x, y, hp, rewardType, hitFlash = 0) {
+    drawShadow(ctx, x, y + 22, 20, 6.5, 0.42);
     ctx.save();
     ctx.translate(x, y);
     const map = {
-      explosive: { key: 'prop:barrel_red',   icon: '💥' },
-      weapon:    { key: 'prop:barrel_blue',  icon: '🔫' },
-      squad:     { key: 'prop:barrel_green', icon: '👥' },
-      loot:      { key: 'prop:barrel_amber', icon: '🥫' },
-      fuel:      { key: 'prop:barrel_amber', icon: '⛽' }
+      explosive: { key: 'prop:barrel_red',          icon: '💥', fallback: '#dc2626' },
+      weapon:    { key: 'prop:barrel_blue',         icon: '🔫', fallback: '#2563eb' },
+      squad:     { key: 'prop:barrel_green',        icon: '👥', fallback: '#16a34a' },
+      toxic:     { key: 'prop:hazard_barrel_toxic', icon: '☣️', fallback: '#65a30d' },
+      loot:      { key: 'prop:barrel_amber',        icon: '🥫', fallback: '#b45309' },
+      fuel:      { key: 'prop:barrel_amber',        icon: '⛽', fallback: '#d97706' }
     };
     const info = map[rewardType] || map.loot;
     const img = window.Assets && Assets.get(info.key);
     if (img) {
-      if (hitFlash > 0) ctx.filter = 'brightness(2.2)';
+      ctx.save();
+      if (hitFlash > 0) ctx.filter = 'brightness(2.2) saturate(0.3)';
       ctx.drawImage(img, -28, -28, 56, 56);
       ctx.filter = 'none';
+      ctx.restore();
     } else {
-      ctx.fillStyle = '#b45309';
-      ctx.fillRect(-22, -24, 44, 46);
+      ctx.fillStyle = hitFlash > 0 ? '#ffffff' : info.fallback;
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-20, -22, 40, 44, 7);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    if (hitFlash > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255,255,255,${Math.min(0.42, hitFlash * 3)})`;
+      ctx.beginPath();
+      ctx.roundRect(-19, -20, 38, 40, 7);
+      ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
     }
 
     ctx.font = '15px sans-serif';
@@ -178,9 +637,9 @@ window.Art = (() => {
   // Draw Math Gate
   function drawMathGate(ctx, x, y, w, h, gate, t) {
     ctx.save();
-    const isGood = gate.op === '+' || gate.op === 'x' || (gate.op === 'dmg' && gate.val > 0);
-    const baseColor = isGood ? '34, 197, 94' : '239, 68, 68';
-    const borderCol = isGood ? '#4ade80' : '#f87171';
+    const isGood = gate.op === '+' || gate.op === 'x' || gate.op === 'rate' || gate.op === 'shield' || (gate.op === 'dmg' && gate.val > 0);
+    const baseColor = gate.op === 'shield' ? '56, 189, 248' : isGood ? '34, 197, 94' : '239, 68, 68';
+    const borderCol = gate.op === 'shield' ? '#38bdf8' : isGood ? '#4ade80' : '#f87171';
 
     const pulse = 0.28 + 0.08 * Math.sin(t * 7);
     ctx.fillStyle = `rgba(${baseColor}, ${pulse})`;
@@ -199,9 +658,11 @@ window.Art = (() => {
     else if (gate.op === '-') label = `−${gate.val}`;
     else if (gate.op === 'x') label = `×${gate.val}`;
     else if (gate.op === '/') label = `÷${gate.val}`;
+    else if (gate.op === 'rate') label = `+${gate.val}% CAD.`;
+    else if (gate.op === 'shield') label = `+${gate.val} 🛡️`;
     else if (gate.op === 'dmg') label = gate.val > 0 ? `+${gate.val}% DAÑO` : `${gate.val}% DAÑO`;
 
-    ctx.font = '900 26px sans-serif';
+    ctx.font = '900 24px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.strokeStyle = 'rgba(0,0,0,0.85)';
@@ -221,25 +682,34 @@ window.Art = (() => {
   // Natural Geographic Terrain Zones powered by assets/environment/*.svg
   function drawForestZone(ctx, z, t) {
     ctx.save();
-    ctx.fillStyle = 'rgba(20, 83, 45, 0.42)';
+    ctx.fillStyle = 'rgba(20, 83, 45, 0.48)';
     ctx.beginPath();
     ctx.ellipse(z.x, z.y, z.rx, z.ry, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(34, 197, 94, 0.45)';
+    ctx.fillStyle = 'rgba(34, 197, 94, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(z.x - z.rx * 0.1, z.y - z.ry * 0.1, z.rx * 0.72, z.ry * 0.72, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(34, 197, 94, 0.5)';
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.ellipse(z.x, z.y, z.rx, z.ry, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
     const treeImg = window.Assets && Assets.get('env:tree');
-    for (const tr of z.trees) {
-      const sway = Math.sin(t * 2 + tr.x * 0.05) * 1.5;
-      const sz = tr.r * 2.4;
-      if (treeImg) {
-        ctx.drawImage(treeImg, tr.x - sz / 2 + sway, tr.y - sz / 2, sz, sz);
-      } else {
-        ctx.fillStyle = '#166534';
-        ctx.beginPath(); ctx.arc(tr.x + sway, tr.y, tr.r, 0, Math.PI * 2); ctx.fill();
+    if (Array.isArray(z.trees)) {
+      for (const tr of z.trees) {
+        const sway = Math.sin(t * 2 + tr.x * 0.05) * 1.6;
+        const sz = tr.r * 2.4;
+        drawShadow(ctx, tr.x + 2, tr.y + sz * 0.25, tr.r * 0.9, tr.r * 0.38, 0.35);
+        if (treeImg) {
+          ctx.drawImage(treeImg, tr.x - sz / 2 + sway, tr.y - sz / 2, sz, sz);
+        } else {
+          ctx.fillStyle = '#166534';
+          ctx.beginPath(); ctx.arc(tr.x + sway, tr.y, tr.r, 0, Math.PI * 2); ctx.fill();
+        }
       }
     }
 
@@ -257,7 +727,7 @@ window.Art = (() => {
     ctx.clip();
     const waterImg = window.Assets && Assets.get('env:water');
     if (waterImg) {
-      ctx.globalAlpha = 0.65;
+      ctx.globalAlpha = 0.72;
       for (let x = z.x; x < z.x + z.w; x += 48) {
         for (let y = z.y; y < z.y + z.h; y += 48) {
           ctx.drawImage(waterImg, x, y, 48, 48);
@@ -265,13 +735,18 @@ window.Art = (() => {
       }
       ctx.globalAlpha = 1;
     } else {
-      ctx.fillStyle = 'rgba(14, 116, 144, 0.5)';
+      ctx.fillStyle = 'rgba(14, 116, 144, 0.55)';
       ctx.fillRect(z.x, z.y, z.w, z.h);
     }
 
+    // Shoreline foam shimmer
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.32)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(z.x + 2, z.y + 2, z.w - 4, z.h - 4);
+
     const dirX = Math.sign(z.flowX), dirY = Math.sign(z.flowY);
     const offset = (t * 48) % 44;
-    ctx.strokeStyle = 'rgba(186, 230, 253, 0.7)';
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.75)';
     ctx.lineWidth = 2;
     if (Math.abs(dirY) >= Math.abs(dirX)) {
       for (let ry = z.y + 12 + offset; ry < z.y + z.h - 12; ry += 44) {
@@ -287,7 +762,7 @@ window.Art = (() => {
     ctx.restore();
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(z.x, z.y, z.w, z.h, 14); ctx.stroke();
     ctx.fillStyle = '#7dd3fc';
@@ -305,9 +780,12 @@ window.Art = (() => {
         ctx.drawImage(roadImg, x, z.y, Math.min(64, z.x + z.w - x), z.h);
       }
     } else {
-      ctx.fillStyle = 'rgba(51, 65, 85, 0.72)';
+      ctx.fillStyle = 'rgba(51, 65, 85, 0.78)';
       ctx.fillRect(z.x, z.y, z.w, z.h);
     }
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(z.x, z.y, z.w, z.h);
     ctx.fillStyle = '#fde047';
     ctx.font = 'bold 10.5px sans-serif';
     ctx.textAlign = 'center';
@@ -319,12 +797,24 @@ window.Art = (() => {
     ctx.save();
     const swImg = window.Assets && Assets.get('env:swamp');
     if (swImg) {
-      ctx.globalAlpha = 0.72;
+      ctx.globalAlpha = 0.76;
       ctx.drawImage(swImg, z.x - z.rx, z.y - z.ry, z.rx * 2, z.ry * 2);
       ctx.globalAlpha = 1;
     } else {
-      ctx.fillStyle = 'rgba(63, 98, 18, 0.45)';
+      ctx.fillStyle = 'rgba(63, 98, 18, 0.5)';
       ctx.beginPath(); ctx.ellipse(z.x, z.y, z.rx, z.ry, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    // Pulsing bio-spores
+    for (let i = 0; i < 4; i++) {
+      const ang = i * 1.6 + t * 0.4;
+      const bx = z.x + Math.cos(ang) * z.rx * 0.45;
+      const by = z.y + Math.sin(ang) * z.ry * 0.42;
+      const br = 2 + ((t * 4 + i) % 4);
+      ctx.strokeStyle = `rgba(190, 242, 100, ${Math.max(0, 0.7 - br / 7)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.stroke();
     }
     ctx.fillStyle = '#bef264';
     ctx.font = 'bold 11px sans-serif';
@@ -335,6 +825,8 @@ window.Art = (() => {
 
   // Draw RTS Soldier / Civilian using assets/units/<unitType>.svg
   function drawSoldier(ctx, u, t) {
+    drawShadow(ctx, u.x, u.y + 11, 10, 4, 0.4);
+
     ctx.save();
     ctx.translate(u.x, u.y);
 
@@ -342,11 +834,11 @@ window.Art = (() => {
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(0, 2, 13, 0, Math.PI * 2);
+      ctx.ellipse(0, 6, 14, 7, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    const bob = u.moving ? Math.abs(Math.sin(t * 15 + (u.id || 0))) * 2 : 0;
+    const bob = u.moving ? Math.abs(Math.sin(t * 15 + (u.id || 0))) * 2.2 : Math.sin(t * 3 + (u.id || 0)) * 0.4;
     ctx.translate(0, -bob);
 
     const img = window.Assets && Assets.get(`unit:${u.unitType || 'rifleman'}`);
@@ -354,7 +846,9 @@ window.Art = (() => {
       ctx.drawImage(img, -16, -18, 32, 32);
     } else {
       ctx.fillStyle = u.customColor || '#2563eb';
-      ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
 
     if (u.convertingProgress > 0) {
@@ -381,35 +875,38 @@ window.Art = (() => {
     ctx.restore();
 
     if (u.hp < u.maxHp) {
-      const bw = 18;
-      ctx.fillStyle = 'rgba(0,0,0,0.75)';
-      ctx.fillRect(u.x - bw / 2, u.y - 19, bw, 3);
-      ctx.fillStyle = '#22c55e';
-      ctx.fillRect(u.x - bw / 2, u.y - 19, bw * Math.max(0, u.hp / u.maxHp), 3);
+      drawFloatingBar(ctx, u.x, u.y - 20, 18, u.hp / u.maxHp, '#22c55e', 'rgba(0,0,0,0.75)');
     }
   }
 
   // Draw RTS Vehicle using assets/vehicles/<unitType>.svg
   function drawVehicle(ctx, v, t) {
+    drawShadow(ctx, v.x, v.y + 11, 28, 12, 0.44);
+
     ctx.save();
     ctx.translate(v.x, v.y);
 
     if (v.selected) {
       ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(0, 0, 30, 0, Math.PI * 2);
+      ctx.ellipse(0, 2, 31, 17, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
+    const rumble = v.moving ? Math.sin(t * 28 + (v.id || 0)) * 0.9 : 0;
     ctx.save();
+    ctx.translate(0, rumble);
     ctx.rotate(v.angle || 0);
     const img = window.Assets && Assets.get(`vehicle:${v.unitType}`);
     if (img) {
       ctx.drawImage(img, -32, -25, 64, 50);
     } else {
       ctx.fillStyle = '#3b82f6';
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 2;
       ctx.fillRect(-20, -12, 40, 24);
+      ctx.strokeRect(-20, -12, 40, 24);
     }
     ctx.restore();
 
@@ -427,12 +924,24 @@ window.Art = (() => {
     }
     ctx.restore();
 
-    const bw = 40;
-    const ratio = Math.max(0, v.hp / v.maxHp);
-    ctx.fillStyle = 'rgba(0,0,0,0.8)';
-    ctx.fillRect(v.x - bw / 2, v.y + 20, bw, 5);
-    ctx.fillStyle = ratio > 0.45 ? '#22c55e' : ratio > 0.2 ? '#f59e0b' : '#ef4444';
-    ctx.fillRect(v.x - bw / 2, v.y + 20, bw * ratio, 5);
+    const ratio = v.maxHp > 0 ? v.hp / v.maxHp : 0;
+    const col = ratio > 0.45 ? '#22c55e' : ratio > 0.2 ? '#f59e0b' : '#ef4444';
+    drawFloatingBar(ctx, v.x, v.y + 20, 40, ratio, col, 'rgba(0,0,0,0.8)');
+
+    // Mechanical Wear bar below HP bar (shows wear accumulated from driving/firing/ramming!)
+    const wear = Math.max(0, Math.min(100, v.wear || 0));
+    if (wear > 2) {
+      const wearCol = wear >= 75 ? '#ef4444' : wear >= 40 ? '#f59e0b' : '#facc15';
+      drawFloatingBar(ctx, v.x, v.y + 27, 40, wear / 100, wearCol, 'rgba(15,23,42,0.85)');
+      if (wear >= 60) {
+        ctx.save();
+        ctx.fillStyle = wear >= 80 ? '#fca5a5' : '#fde047';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`⚙️ DESG ${Math.round(wear)}%`, v.x, v.y - 31);
+        ctx.restore();
+      }
+    }
   }
 
   function drawIsoTile(ctx, sx, sy, tw, th, fill, stroke) {
@@ -447,7 +956,7 @@ window.Art = (() => {
   }
 
   function drawIsoBox(ctx, sx, sy, tw, th, height, topCol, leftCol, rightCol) {
-    drawIsoTile(ctx, sx, sy - height, tw, th, topCol, 'rgba(0,0,0,0.35)');
+    drawIsoTile(ctx, sx, sy - height, tw, th, topCol, 'rgba(0,0,0,0.38)');
     ctx.fillStyle = leftCol;
     ctx.beginPath();
     ctx.moveTo(sx - tw / 2, sy - height); ctx.lineTo(sx, sy + th / 2 - height);
@@ -456,6 +965,16 @@ window.Art = (() => {
     ctx.beginPath();
     ctx.moveTo(sx + tw / 2, sy - height); ctx.lineTo(sx, sy + th / 2 - height);
     ctx.lineTo(sx, sy + th / 2); ctx.lineTo(sx + tw / 2, sy); ctx.closePath(); ctx.fill();
+    // Subtle 315-degree top-left rim highlight
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(sx - tw / 2, sy - height);
+    ctx.lineTo(sx, sy - th / 2 - height);
+    ctx.lineTo(sx + tw / 2, sy - height);
+    ctx.stroke();
+    ctx.restore();
   }
 
   return {
@@ -472,6 +991,11 @@ window.Art = (() => {
     drawSoldier,
     drawVehicle,
     drawIsoTile,
-    drawIsoBox
+    drawIsoBox,
+    drawProp,
+    drawDecal,
+    drawAtmosphere,
+    drawTelegraph,
+    drawFloatingBar
   };
 })();

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <defs>
+    <radialGradient id="fl-glow" cx="50%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="45%" stop-color="#ef4444" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#ef4444" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="24" cy="36" rx="14" ry="5.5" fill="rgba(4,7,14,0.4)"/>
+  <circle cx="24" cy="20" r="18" fill="url(#fl-glow)"/>
+  <!-- Flare Stick -->
+  <rect x="20.5" y="21" width="7" height="16" rx="2" transform="rotate(-18 24 29)" fill="#dc2626" stroke="#090d16" stroke-width="1.6"/>
+  <rect x="20" y="23" width="7" height="3.5" transform="rotate(-18 24 29)" fill="#fef08a"/>
+  <!-- Burning Spark Core -->
+  <polygon points="21,18 24,8 27,18 33,15 26,22 21,22 15,15" fill="#fde047" stroke="#f97316" stroke-width="1"/>
+  <circle cx="21" cy="18" r="2.8" fill="#ffffff"/>
+</svg>

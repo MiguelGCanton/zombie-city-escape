@@ -1,12 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <ellipse cx="50" cy="80" rx="44" ry="12" fill="rgba(0,0,0,0.4)"/>
-  <rect x="10" y="36" width="80" height="42" fill="#475569" stroke="#0f172a" stroke-width="2.5"/>
-  <rect x="10" y="38" width="10" height="10" fill="#dc2626"/><rect x="20" y="38" width="10" height="10" fill="#e2e8f0"/>
-  <rect x="30" y="38" width="10" height="10" fill="#dc2626"/><rect x="40" y="38" width="10" height="10" fill="#e2e8f0"/>
-  <rect x="50" y="38" width="10" height="10" fill="#dc2626"/><rect x="60" y="38" width="10" height="10" fill="#e2e8f0"/>
-  <rect x="70" y="38" width="10" height="10" fill="#dc2626"/><rect x="80" y="38" width="10" height="10" fill="#e2e8f0"/>
-  <rect x="24" y="54" width="52" height="24" fill="#0f172a"/>
-  <polyline points="28,54 38,66 32,78" fill="none" stroke="#38bdf8" stroke-width="1.5"/>
-  <rect x="20" y="18" width="60" height="16" rx="3" fill="#1e293b" stroke="#22c55e" stroke-width="1.5"/>
-  <text x="50" y="30" text-anchor="middle" fill="#22c55e" font-family="sans-serif" font-size="10" font-weight="bold">MEGAMART</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 68" shape-rendering="crispEdges">
+  <rect x="24" y="0" width="48" height="4" fill="#0f172a"/>
+  <rect x="20" y="4" width="4" height="4" fill="#0f172a"/>
+  <rect x="24" y="4" width="48" height="4" fill="#1e293b"/>
+  <rect x="72" y="4" width="4" height="4" fill="#0f172a"/>
+  <rect x="20" y="8" width="4" height="4" fill="#0f172a"/>
+  <rect x="24" y="8" width="4" height="4" fill="#1e293b"/>
+  <rect x="28" y="8" width="40" height="4" fill="#22c55e"/>
+  <rect x="68" y="8" width="4" height="4" fill="#1e293b"/>
+  <rect x="72" y="8" width="4" height="4" fill="#0f172a"/>
+  <rect x="24" y="12" width="48" height="4" fill="#0f172a"/>
+  <rect x="8" y="16" width="80" height="4" fill="#0f172a"/>
+  <rect x="4" y="20" width="4" height="4" fill="#0f172a"/>
+  <rect x="8" y="20" width="80" height="4" fill="#dc2626"/>
+  <rect x="88" y="20" width="4" height="4" fill="#0f172a"/>
+  <rect x="4" y="24" width="4" height="4" fill="#0f172a"/>
+  <rect x="8" y="24" width="80" height="4" fill="#dc2626"/>
+  <rect x="88" y="24" width="4" height="4" fill="#0f172a"/>
+  <rect x="4" y="28" width="88" height="4" fill="#0f172a"/>
+  <rect x="8" y="32" width="4" height="4" fill="#0f172a"/>
+  <rect x="12" y="32" width="72" height="4" fill="#64748b"/>
+  <rect x="84" y="32" width="4" height="4" fill="#0f172a"/>
+  <rect x="8" y="36" width="4" height="4" fill="#0f172a"/>
+  <rect x="12" y="36" width="8" height="4" fill="#64748b"/>
+  <rect x="20" y="36" width="8" height="4" fill="#38bdf8"/>
+  <rect x="28" y="36" width="8" height="4" fill="#64748b"/>
+  <rect x="36" y="36" width="8" height="4" fill="#38bdf8"/>
+  <rect x="44" y="36" width="8" height="4" fill="#64748b"/>
+  <rect x="52" y="36" width="8" height="4" fill="#38bdf8"/>
+  <rect x="60" y="36" width="8" height="4" fill="#64748b"/>
+  <rect x="68" y="36" width="8" height="4" fill="#38bdf8"/>
+  <rect x="76" y="36" width="8" height="4" fill="#64748b"/>
+  <rect x="84" y="36" width="4" height="4" fill="#0f172a"/>
+  <rect x="8" y="40" width="4" height="4" fill="#0f172a"/>
+  <rect x="12" y="40" width="8" height="4" fill="#64748b"/>
+  <rect x="20" y="40" width="8" height="4" fill="#38bdf8"/>
+  <rect x="28" y="40" width="8" height="4" fill="#64748b"/>
+  <rect x="36" y="40" width="8" height="4" fill="#38bdf8"/>
+  <rect x="44" y="40" width="8" height="4" fill="#64748b"/>
+  <rect x="52" y="40" width="8" height="4" fill="#38bdf8"/>
+  <rect x="60" y="40" width="8" height="4" fill="#64748b"/>
+  <rect x="68" y="40" width="8" height="4" fill="#38bdf8"/>
+  <rect x="76" y="40" width="8" height="4" fill="#64748b"/>
+  <rect x="84" y="40" width="4" height="4" fill="#0f172a"/>
+  <rect x="8" y="44" width="4" height="4" fill="#0f172a"/>
+  <rect x="12" y="44" width="72" height="4" fill="#64748b"/>
+  <rect x="84" y="44" width="4" height="4" fill="#0f172a"/>
+  <rect x="8" y="48" width="4" height="4" fill="#0f172a"/>
+  <rect x="12" y="48" width="24" height="4" fill="#64748b"/>
+  <rect x="36" y="48" width="24" height="4" fill="#0f172a"/>
+  <rect x="60" y="48" width="24" height="4" fill="#64748b"/>
+  <rect x="84" y="48" width="4" height="4" fill="#0f172a"/>
+  <rect x="8" y="52" width="4" height="4" fill="#0f172a"/>
+  <rect x="12" y="52" width="24" height="4" fill="#64748b"/>
+  <rect x="36" y="52" width="24" height="4" fill="#0f172a"/>
+  <rect x="60" y="52" width="24" height="4" fill="#64748b"/>
+  <rect x="84" y="52" width="4" height="4" fill="#0f172a"/>
+  <rect x="8" y="56" width="4" height="4" fill="#0f172a"/>
+  <rect x="12" y="56" width="24" height="4" fill="#64748b"/>
+  <rect x="36" y="56" width="24" height="4" fill="#0f172a"/>
+  <rect x="60" y="56" width="24" height="4" fill="#64748b"/>
+  <rect x="84" y="56" width="4" height="4" fill="#0f172a"/>
+  <rect x="8" y="60" width="80" height="4" fill="#0f172a"/>
+  <rect x="4" y="64" width="88" height="4" fill="rgba(0,0,0,0.4)"/>
 </svg>

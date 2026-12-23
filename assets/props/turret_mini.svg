@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56">
+  <defs>
+    <linearGradient id="tw-mn" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="60%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#451a03"/>
+    </linearGradient>
+  </defs>
+  <!-- Compact Tripod Legs -->
+  <line x1="26" y1="28" x2="13" y2="16" stroke="#090d16" stroke-width="3.6" stroke-linecap="round"/>
+  <line x1="26" y1="28" x2="13" y2="40" stroke="#090d16" stroke-width="3.6" stroke-linecap="round"/>
+  <!-- Auto-Sentry Barrel pointing +X -->
+  <rect x="31" y="25" width="20" height="6" rx="2" fill="#e2e8f0" stroke="#090d16" stroke-width="1.6"/>
+  <!-- Compact Housing & Sensor Eye -->
+  <rect x="17" y="19" width="17" height="18" rx="5" fill="url(#tw-mn)" stroke="#090d16" stroke-width="2"/>
+  <circle cx="27" cy="24" r="2.6" fill="#22d3ee" stroke="#090d16" stroke-width="1"/>
+  <rect x="19" y="30" width="9" height="4" rx="1" fill="#1e293b"/>
+</svg>

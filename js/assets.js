@@ -16,12 +16,22 @@ window.Assets = (() => {
     'zombie:boss':        'assets/zombies/boss.svg',
     'zombie:city_boss':   'assets/zombies/city_boss.svg',
 
-    // 6 Units
+    // 4 Alien Enemies (ground saboteurs + flying Alien Ships attacking buildings!)
+    'alien:alien_raider':   'assets/aliens/alien_raider.svg',
+    'alien:alien_saboteur': 'assets/aliens/alien_saboteur.svg',
+    'alien:alien_tripod':   'assets/aliens/alien_tripod.svg',
+    'alien:alien_saucer':   'assets/zombies/alien_saucer.svg',
+
+    // 9 Units
     'unit:civilian':    'assets/units/civilian.svg',
     'unit:rifleman':    'assets/units/rifleman.svg',
     'unit:pyro':        'assets/units/pyro.svg',
     'unit:heavysniper': 'assets/units/heavysniper.svg',
     'unit:grenadier':   'assets/units/grenadier.svg',
+    'unit:tank_melee':  'assets/units/tank_melee.svg',
+    'unit:field_medic': 'assets/units/field_medic.svg',
+    'unit:scout':       'assets/units/scout.svg',
+    'unit:mechanic':    'assets/units/mechanic.svg',
     'unit:survivor':    'assets/units/survivor.svg',
 
     // 3 Vehicles
@@ -40,6 +50,10 @@ window.Assets = (() => {
     'building:biolab':      'assets/buildings/biolab.svg',
     'building:military':    'assets/buildings/military.svg',
     'building:helipad':     'assets/buildings/helipad.svg',
+    'building:housing':     'assets/buildings/housing.svg',
+    'building:power_plant': 'assets/buildings/power_plant.svg',
+    'building:granary':     'assets/buildings/granary.svg',
+    'building:depot':       'assets/buildings/depot.svg',
 
     // 6 Environment
     'env:tree':   'assets/environment/tree.svg',
@@ -58,11 +72,23 @@ window.Assets = (() => {
     'tower:mg':          'assets/props/tower_mg.svg',
     'tower:sniper':      'assets/props/tower_sniper.svg',
     'tower:flame':       'assets/props/tower_flame.svg',
-    'tower:tesla':       'assets/props/tower_tesla.svg'
+    'tower:tesla':       'assets/props/tower_tesla.svg',
+    'tower:aa':          'assets/props/tower_aa.svg',
+
+    // 8 New Tactical SVGs
+    'prop:hazard_barrel_toxic': 'assets/props/barrel_toxic.svg',
+    'prop:supply_drop':         'assets/props/supply_drop.svg',
+    'prop:mine':                'assets/props/mine.svg',
+    'prop:console':             'assets/props/console.svg',
+    'prop:turret_mini':         'assets/props/turret_mini.svg',
+    'prop:barricade':           'assets/props/barricade.svg',
+    'env:crater':               'assets/environment/crater.svg',
+    'fx:flare':                 'assets/props/flare.svg'
   };
 
   const cache = {};
   let loadedCount = 0;
+  let failedCount = 0;
   const totalCount = Object.keys(MANIFEST).length;
 
   for (const [key, src] of Object.entries(MANIFEST)) {
@@ -71,17 +97,21 @@ window.Assets = (() => {
       img._ready = true;
       loadedCount++;
     };
-    img.src = src;
+    img.onerror = () => {
+      img._failed = true;
+      failedCount++;
+    };
+    img.src = src + '?v=pixel8';
     cache[key] = img;
   }
 
   function get(key) {
     const img = cache[key];
-    return img && img._ready ? img : null;
+    return img && img._ready && !img._failed ? img : null;
   }
 
   return {
     get,
-    getStats: () => ({ loaded: loadedCount, total: totalCount })
+    getStats: () => ({ loaded: loadedCount, failed: failedCount, total: totalCount })
   };
 })();

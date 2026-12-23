@@ -1,6 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <ellipse cx="32" cy="32" rx="28" ry="22" fill="#3f6212" stroke="#a3e635" stroke-width="2"/>
-  <circle cx="22" cy="26" r="5" fill="none" stroke="#bef264" stroke-width="2"/>
-  <circle cx="42" cy="38" r="4" fill="none" stroke="#bef264" stroke-width="2"/>
+  <defs>
+    <radialGradient id="sw-bg" cx="40%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#65a30d"/>
+      <stop offset="60%" stop-color="#3f6212"/>
+      <stop offset="100%" stop-color="#1a2e05"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="32" cy="33" rx="29" ry="23" fill="url(#sw-bg)" stroke="#a3e635" stroke-width="2"/>
+  <ellipse cx="29" cy="30" rx="20" ry="14" fill="#4d7c0f" opacity="0.7"/>
+  <!-- Bio-spore bubbles & ripples -->
+  <circle cx="21" cy="26" r="5.5" fill="none" stroke="#bef264" stroke-width="1.8" opacity="0.8"/>
+  <circle cx="42" cy="38" r="4.5" fill="none" stroke="#d9f99d" stroke-width="1.6" opacity="0.75"/>
   <circle cx="36" cy="22" r="3" fill="#bef264"/>
+  <circle cx="24" cy="40" r="2.2" fill="#a3e635"/>
+  <circle cx="44" cy="28" r="1.8" fill="#ecfccb"/>
 </svg>

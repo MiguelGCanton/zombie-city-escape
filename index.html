@@ -4,18 +4,24 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ÉXODO Z — Escape de la Ciudad</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="style.css?v=pixel12" />
 </head>
 <body>
   <div id="app">
     <!-- Top Survival HUD -->
     <header id="hud" class="hidden">
       <div class="hud-left">
-        <div class="hud-badge day-badge">
+        <div class="hud-badge day-badge" title="Sobrevive hasta completar el Día 50 para ser rescatado">
           <span class="label">DÍA</span>
-          <span id="hud-day" class="val">1</span>
+          <span id="hud-day" class="val">1/50</span>
         </div>
-        <div class="hud-stat" title="Supervivientes: +25 Energía máx. c/u, pero consumen 2 Comida por noche">
+        <div id="hud-base-pill" class="hud-stat hud-base-pill" title="Base actual y desgaste estructural">
+          <span id="hud-base-icon" class="icon">⛰️</span>
+          <span id="hud-base-name" class="val">Montaña</span>
+          <span id="hud-base-wear" class="sub">0% DESG</span>
+        </div>
+        <div class="hud-stat" title="Supervivientes: +25 Energía máx. c/u, pero consumen comida por noche">
           <span class="icon">👥</span>
           <span id="hud-survivors" class="val">4</span>
           <span class="sub">Gente</span>
@@ -25,14 +31,14 @@
           <span id="hud-energy" class="val">100/100</span>
           <span class="sub">Energía</span>
         </div>
-        <div class="hud-stat" title="Comida: cada superviviente consume 2 al terminar el día">
+        <div class="hud-stat" title="Comida consumida cada noche">
           <span class="icon">🥫</span>
-          <span id="hud-food" class="val">18</span>
+          <span id="hud-food" class="val">20</span>
           <span class="sub">Comida</span>
         </div>
-        <div class="hud-stat" title="Chatarra para construir y mejorar torretas">
+        <div class="hud-stat" title="Chatarra para construir, reparar y mejorar torretas">
           <span class="icon">⚙️</span>
-          <span id="hud-scrap" class="val">90</span>
+          <span id="hud-scrap" class="val">100</span>
           <span class="sub">Chatarra</span>
         </div>
         <div class="hud-stat" title="Moral del grupo: afecta daño y velocidad de disparo">
@@ -42,14 +48,14 @@
         </div>
         <div class="hud-stat" title="Salud de la Base Refugio">
           <span class="icon">🛡️</span>
-          <span id="hud-basehp" class="val">100/100</span>
+          <span id="hud-basehp" class="val">140/140</span>
           <span class="sub">Base</span>
         </div>
       </div>
 
       <div class="hud-right">
-        <div class="escape-progress" title="Reúne 40 Combustible y 40 Piezas para escapar por el Helipuerto">
-          <span class="escape-label">🚁 ESCAPE:</span>
+        <div class="escape-progress" title="Logística de Convoys y Suministro Aéreo en Helipuerto (40 Combustible + 40 Piezas)">
+          <span class="escape-label">🚁 SUMINISTRO:</span>
           <span class="res-pill fuel">⛽ <b id="hud-fuel">0</b>/40</span>
           <span class="res-pill parts">🔧 <b id="hud-parts">0</b>/40</span>
         </div>
@@ -64,28 +70,44 @@
       <!-- Title Screen Overlay -->
       <div id="screen-title" class="overlay">
         <div class="title-card">
-          <div class="title-tag">SUPERVIVENCIA • TOWER DEFENSE • FAKE-AD RUNNER</div>
+          <div class="title-tag">SUPERVIVENCIA 50 DÍAS • 3 BASES • ELEMENTOS ÚNICOS</div>
           <h1>ÉXODO Z</h1>
           <p class="subtitle">Escape de la Ciudad Infectada</p>
           <div class="feature-grid">
             <div class="feat">
-              <strong>🛣️ Carril Fake-Ad</strong>
-              <span>Dispara barriles numerados y cruza puertas (+ / − / × / ÷) al estilo Barrel Shooter y Count Master.</span>
+              <strong>⏳ Rescate en el Día 50</strong>
+              <span>Resiste 50 días hasta la extracción. El desgaste estructural y el agotamiento del sector te obligarán a mudarte de base.</span>
             </div>
             <div class="feat">
-              <strong>🏚️ Edificios Abandonados</strong>
-              <span>Defiéndete mientras saqueas y decide: ¿salvar civiles o sacrificarlos para sobrevivir?</span>
+              <strong>⛰️ 3 Bases desde el Día 1</strong>
+              <span>Elige entre la Montaña (ventaja de altura), el Centro (autopistas rápidas) o la Refinería Tóxica (peligro extremo).</span>
             </div>
             <div class="feat">
-              <strong>🏰 Defensa de la Base</strong>
-              <span>Construye y mejora torretas cada noche contra oleadas crecientes de zombies.</span>
+              <strong>✨ Reliquias, Rasgos y Eventos</strong>
+              <span>Cada partida genera reliquias únicas, una mutación táctica y eventos dinámicos aleatorios.</span>
             </div>
             <div class="feat">
-              <strong>🥫 Gestión Survival</strong>
-              <span>Más gente = más energía para explorar, pero más comida consumida cada noche.</span>
+              <strong>🛣️ Carril Fake-Ad + RTS Isométrico</strong>
+              <span>Cruza puertas matemáticas, saquea edificios 2.5D y comanda tropas y vehículos en la defensa 360°.</span>
             </div>
           </div>
-          <button id="btn-start-game" class="btn-primary big">INICIAR ESCAPE</button>
+          <div class="title-actions">
+            <button id="btn-continue-game" class="btn-secondary big hidden">CONTINUAR ESCAPE</button>
+            <button id="btn-start-game" class="btn-primary big">INICIAR ESCAPE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Day-1 Base Selection Overlay -->
+      <div id="screen-base-select" class="overlay hidden">
+        <div class="base-select-card">
+          <div class="title-tag">ELIGE TU FORTALEZA INICIAL (DÍA 1)</div>
+          <h2>¿Dónde establecerás tu primera base?</h2>
+          <p class="subtitle base-select-sub">Las 3 bases están disponibles desde el Día 1, pero sin mejoras ni armas especiales las zonas más hostiles son letales.</p>
+          <div id="base-cards-grid" class="base-cards-grid"></div>
+          <div class="base-select-footer">
+            <button id="btn-base-select-back" class="btn-secondary">← Volver</button>
+          </div>
         </div>
       </div>
 
@@ -96,64 +118,55 @@
           <span id="map-subhint">Cada superviviente tiene especialidad y gana XP al explorar o defender.</span>
         </div>
         <div class="map-actions">
-          <button id="btn-open-roster" class="btn-secondary">👥 Equipo y XP</button>
-          <button id="btn-base-defense" class="btn-danger">🌙 Terminar Día y Defender Base</button>
+          <button id="btn-map-decoy" class="btn-warn" title="Distrae al Coloso Errante hacia un distrito lejano (+5 Moral)">📡 Señuelo</button>
+          <button id="btn-open-uniques" class="btn-secondary" title="Ver Reliquias, Rasgo y Eventos de esta partida">✨ Únicos</button>
+          <button id="btn-open-relocate" class="btn-secondary" title="Mudar tu base a otra fortaleza de la ciudad">🚚 Mudar Base</button>
+          <button id="btn-maintenance" class="btn-secondary" title="Reducir desgaste estructural (-12% desgaste por Chatarra + 3🔧)">🔧 Mantener</button>
+          <button id="btn-open-roster" class="btn-secondary">👥 Equipo</button>
+          <button id="btn-base-defense" class="btn-danger">🌙 Defender Base</button>
         </div>
       </div>
 
-      <!-- Base Defense + RTS Bottom Bar -->
-      <div id="td-bar" class="bottom-bar td-bar-col hidden">
-        <div class="td-row">
-          <div class="tower-palette">
-            <button class="tower-btn active" data-tower="command" title="Arrastra para seleccionar, clic o clic derecho para mover/embarcar">
-              <span class="t-name">🖱️ Comandar</span>
-              <span class="t-cost">RTS</span>
-            </button>
-            <button class="tower-btn" data-tower="mg">
-              <span class="t-name">🔫 Metralleta</span>
-              <span class="t-cost">35 ⚙️</span>
-            </button>
-            <button class="tower-btn" data-tower="sniper">
-              <span class="t-name">🎯 Franco</span>
-              <span class="t-cost">55 ⚙️</span>
-            </button>
-            <button class="tower-btn" data-tower="flame">
-              <span class="t-name">🔥 Llamas</span>
-              <span class="t-cost">65 ⚙️</span>
-            </button>
-            <button class="tower-btn" data-tower="tesla">
-              <span class="t-name">⚡ Tesla</span>
-              <span class="t-cost">75 ⚙️</span>
-            </button>
-            <button class="tower-btn" data-tower="upgrade">
-              <span class="t-name">⬆️ Mejorar</span>
-              <span class="t-cost">45 ⚙️</span>
-            </button>
-            <button class="tower-btn" data-tower="repair">
-              <span class="t-name">🔧 Reparar</span>
-              <span class="t-cost">30 ⚙️</span>
-            </button>
+      <!-- Base Defense Character Activity Cards Side Panel -->
+      <aside id="td-unit-cards" class="td-unit-cards hidden">
+        <div class="td-uc-header">
+          <span>👥 ACTIVIDAD DEL EQUIPO</span>
+          <button id="btn-toggle-uc" class="td-uc-collapse" title="Mostrar / Ocultar panel">−</button>
+        </div>
+        <div id="td-unit-cards-list" class="td-uc-list"></div>
+      </aside>
+
+      <!-- Base Defense + RTS Direct Command Bar (no tab switching — move units anytime!) -->
+      <div id="td-bar" class="bottom-bar td-direct-bar hidden">
+        <div class="td-direct-row">
+          <div id="td-panel-troops" class="td-panel">
+            <button class="rts-btn" data-soldier="civilian" title="Llama una Persona y muévela a cualquier cuadrícula">🧑 +Pers. <b>15⚙️</b></button>
+            <button class="rts-btn" data-soldier="mechanic" title="Repara torretas, edificios y quita desgaste de vehículos">🔧 +Repar. <b>20⚙️</b></button>
+            <button class="rts-btn veh" data-vehicle="apc" title="Transporte blindado (4 pasajeros)">🚙 APC <b>70⚙️</b></button>
+            <button class="rts-btn veh" data-vehicle="ramtruck" title="Atropella zombies (2 pasajeros)">🚚 Aplan. <b>85⚙️</b></button>
+            <button class="rts-btn veh" data-vehicle="tank" title="Cañón explosivo en área">🚜 Tanque <b>110⚙️</b></button>
+            <button id="btn-rts-selectall" class="rts-cmd-btn">📦 Todos</button>
+            <button id="btn-rts-board" class="rts-cmd-btn">🚪 Emb.</button>
           </div>
           <div class="td-actions">
-            <button id="btn-td-exit" class="btn-secondary" title="Salir al mapa para explorar y buscar comida">🗺️ Mapa</button>
-            <button id="btn-td-sacrifice" class="btn-warn" title="Sacrifica 1 superviviente como señuelo explosivo (-20 Moral)">💀 Señuelo</button>
+            <button id="btn-td-exit" class="btn-secondary" title="Volver al mapa (no avanza el día)">🗺️ Mapa</button>
             <button id="btn-td-wave" class="btn-primary">▶ Oleada</button>
           </div>
         </div>
-        <div class="td-row rts-row">
-          <div class="rts-group">
-            <span class="rts-label">POBLACIÓN:</span>
-            <button class="rts-btn" data-soldier="civilian" title="Llama a una Persona y muévela a una cuadrícula (Armería/Químicos/Mirador/Explosivos) para convertirla en soldado">🧑 Llamar Persona <b>15⚙️</b></button>
+        <div class="td-direct-row">
+          <div id="td-panel-towers" class="td-panel">
+            <button class="tower-btn" data-tower="mg">🔫 Metr. <b>35⚙️</b></button>
+            <button class="tower-btn" data-tower="sniper">🎯 Franco <b>55⚙️</b></button>
+            <button class="tower-btn" data-tower="flame">🔥 Llamas <b>65⚙️</b></button>
+            <button class="tower-btn" data-tower="tesla">⚡ Tesla <b>75⚙️</b></button>
+            <button class="tower-btn" data-tower="aa" title="Exclusivo Antiaéreo: destruye Naves Alienígenas (NO ataca zombies)">📡 Antiaéreo <b>50⚙️</b></button>
+            <button id="btn-td-repair-now" class="rts-cmd-btn" title="Repara Base, edificios y desgaste de torretas">🔧 Reparar <b>30⚙️</b></button>
           </div>
-          <div class="rts-group">
-            <span class="rts-label">VEHÍCULOS:</span>
-            <button class="rts-btn veh" data-vehicle="apc" title="Blindado rápido: transporta 4 soldados que disparan desde dentro">🚙 APC (4👥) <b>70⚙️</b></button>
-            <button class="rts-btn veh" data-vehicle="ramtruck" title="Atropella zombies y actúa como muro móvil (2 pasajeros)">🚚 Aplanadora (2👥) <b>85⚙️</b></button>
-            <button class="rts-btn veh" data-vehicle="tank" title="Cañón explosivo en área (1 artillero acelera disparo)">🚜 Tanque (1👥) <b>110⚙️</b></button>
-          </div>
-          <div class="rts-group">
-            <button id="btn-rts-selectall" class="rts-cmd-btn">📦 Todos</button>
-            <button id="btn-rts-board" class="rts-cmd-btn">🚪 Embarcar/Bajar</button>
+          <div id="td-panel-skills" class="td-panel">
+            <button id="btn-skill-airstrike" class="skill-btn" title="Tecla [1]: Mortero aéreo AoE">[1] 💥</button>
+            <button id="btn-skill-emp" class="skill-btn" title="Tecla [2]: Pulso PEM aturde zombies">[2] ⚡</button>
+            <button id="btn-skill-flare" class="skill-btn" title="Tecla [3]: Bengala +30% vel. disparo">[3] 🔦</button>
+            <button id="btn-td-sacrifice" class="btn-warn" title="Sacrifica 1 superviviente como señuelo explosivo (-20 Moral)">💀 Señuelo</button>
           </div>
         </div>
       </div>
@@ -161,11 +174,13 @@
       <!-- Lane Runner HUD Overlay -->
       <div id="lane-bar" class="bottom-bar hidden">
         <div class="lane-controls-hint">
-          <span>🎮 Mueve con <b>Mouse / Táctil</b> o <b>A / D / Flechas</b> — Disparo automático</span>
+          <span>🎮 <b>Mouse / Táctil</b> o <b>A/D/Flechas</b></span>
           <span id="lane-weapon-info" class="pill">🔫 Rifle Estándar</span>
+          <span id="lane-combo-pill" class="pill combo-pill">🔥 ×1.0</span>
+          <button id="btn-lane-overdrive" class="btn-secondary lane-od-btn" title="Pulsa Espacio al 100% para activar Overdrive">⚡ 0% [Espacio]</button>
         </div>
         <div class="lane-progress-wrap">
-          <span>Llegando a <b id="lane-target-name">Edificio</b></span>
+          <span>Destino: <b id="lane-target-name">Edificio</b></span>
           <div class="progress-track"><div id="lane-progress-fill" class="progress-fill"></div></div>
         </div>
       </div>
@@ -186,7 +201,7 @@
         <div id="explore-squad-strip" class="squad-strip"></div>
       </div>
 
-      <!-- Modal for Building Briefing, Moral Dilemmas, Night Report, Victory/Game Over -->
+      <!-- Modal for Building Briefing, Relocation, Uniques, Events, Night Report, Victory/Game Over -->
       <div id="modal-backdrop" class="overlay hidden">
         <div id="modal-box" class="modal-card">
           <div id="modal-tag" class="modal-tag">EVENTO</div>
@@ -199,14 +214,16 @@
     </main>
   </div>
 
-  <script src="js/audio.js"></script>
-  <script src="js/state.js"></script>
-  <script src="js/assets.js"></script>
-  <script src="js/art.js"></script>
-  <script src="js/cityMap.js"></script>
-  <script src="js/laneRunner.js"></script>
-  <script src="js/buildingExplore.js"></script>
-  <script src="js/baseDefense.js"></script>
-  <script src="js/main.js"></script>
+  <script src="js/audio.js?v=pixel8"></script>
+  <script src="js/baseMaps.js?v=pixel10"></script>
+  <script src="js/runUniques.js?v=pixel8"></script>
+  <script src="js/state.js?v=pixel15"></script>
+  <script src="js/assets.js?v=pixel8"></script>
+  <script src="js/art.js?v=pixel8"></script>
+  <script src="js/cityMap.js?v=pixel8"></script>
+  <script src="js/laneRunner.js?v=pixel8"></script>
+  <script src="js/buildingExplore.js?v=pixel8"></script>
+  <script src="js/baseDefense.js?v=pixel16"></script>
+  <script src="js/main.js?v=pixel12"></script>
 </body>
 </html>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="mn-disc" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#64748b"/>
+      <stop offset="55%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="24" cy="28" rx="18" ry="10.5" fill="rgba(4,7,14,0.45)"/>
+  <!-- Isometric Steel Mine Casing -->
+  <ellipse cx="24" cy="25" rx="17" ry="10" fill="url(#mn-disc)" stroke="#090d16" stroke-width="2"/>
+  <ellipse cx="24" cy="22" rx="13" ry="7.2" fill="#475569" stroke="#090d16" stroke-width="1.4"/>
+  <!-- Pressure Prongs & Armed Crimson LED -->
+  <circle cx="15" cy="22" r="2" fill="#cbd5e1" stroke="#090d16" stroke-width="1"/>
+  <circle cx="33" cy="22" r="2" fill="#cbd5e1" stroke="#090d16" stroke-width="1"/>
+  <circle cx="24" cy="17" r="2" fill="#cbd5e1" stroke="#090d16" stroke-width="1"/>
+  <circle cx="24" cy="22" r="4" fill="#ef4444" stroke="#090d16" stroke-width="1.2"/>
+  <circle cx="23" cy="21" r="1.4" fill="#fef08a"/>
+</svg>

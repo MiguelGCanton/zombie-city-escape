@@ -1,6 +1,14 @@
 // Mode 2B: 2.5D Isometric Tactical RTS Building Exploration & Rescue
 // 8 UNIQUE hand-designed isometric maps — one custom layout, floor palette, 3D furniture/props, doorways & zones for EVERY city location!
-window.BuildingExplore = (() => {
+(function (root, factory) {
+  const GameStateRef = (root && root.GameState) || (typeof require === 'function' ? require('./state.js') : null);
+  const BaseMapsRef = (root && root.BaseMaps) || (typeof require === 'function' ? require('./baseMaps.js') : null);
+  const api = factory(GameStateRef, BaseMapsRef, root);
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+  root.BuildingExplore = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (GameState, BaseMaps, root) {
   const GRID = 11;
   const TW = 66;
   const TH = 33;
@@ -35,6 +43,9 @@ window.BuildingExplore = (() => {
       rescue: { x1: 7.5, y1: 1.5, x2: 9.5, y2: 3.5, label: '🆘 FARMACIA', color: '#22c55e' },
       cover:  { x1: 4.5, y1: 5.5, x2: 6.5, y2: 7.5, label: '🧱 CAJAS REG.', color: '#38bdf8' },
       doors:  [{ gx: 0.4, gy: 6.5 }, { gx: 5.5, gy: 0.4 }, { gx: 10.4, gy: 4.5 }],
+      consolePos: { gx: 5.5, gy: 1.5 },
+      barrelPositions: [{ gx: 1.5, gy: 5.5 }, { gx: 8.5, gy: 5.5 }],
+      cratePos: { gx: 4.5, gy: 8.5 },
       props: [
         // 3 long retail shelving aisles!
         { gx: 2, gy: 4, h: 22, top: '#dc2626', l: '#991b1b', r: '#7f1d1d' },
@@ -53,6 +64,9 @@ window.BuildingExplore = (() => {
       rescue: { x1: 1.0, y1: 7.0, x2: 3.0, y2: 9.0, label: '🆘 FOSA MEC.', color: '#22c55e' },
       cover:  { x1: 4.0, y1: 3.5, x2: 6.0, y2: 5.5, label: '🧱 ELEVADOR', color: '#38bdf8' },
       doors:  [{ gx: 0.4, gy: 3.5 }, { gx: 4.5, gy: 0.4 }, { gx: 10.4, gy: 6.5 }],
+      consolePos: { gx: 1.5, gy: 5.2 },
+      barrelPositions: [{ gx: 5.5, gy: 1.8 }, { gx: 7.5, gy: 6.5 }],
+      cratePos: { gx: 4.2, gy: 8.5 },
       props: [
         // Scrap cars & workbenches
         { gx: 2, gy: 2, h: 16, top: '#eab308', l: '#a16207', r: '#713f12' },
@@ -70,6 +84,9 @@ window.BuildingExplore = (() => {
       rescue: { x1: 4.0, y1: 1.0, x2: 6.0, y2: 3.0, label: '🆘 ANTENA', color: '#22c55e' },
       cover:  { x1: 6.5, y1: 5.5, x2: 8.5, y2: 7.5, label: '🧱 PARAPETO', color: '#38bdf8' },
       doors:  [{ gx: 0.4, gy: 2.5 }, { gx: 8.5, gy: 0.4 }, { gx: 0.4, gy: 8.5 }],
+      consolePos: { gx: 6.8, gy: 3.8 },
+      barrelPositions: [{ gx: 2.0, gy: 1.8 }, { gx: 4.2, gy: 7.8 }],
+      cratePos: { gx: 1.5, gy: 7.2 },
       props: [
         // Giant central steel broadcast tower base!
         { gx: 5, gy: 5, h: 52, top: '#ef4444', l: '#94a3b8', r: '#475569' },
@@ -85,6 +102,9 @@ window.BuildingExplore = (() => {
       rescue: { x1: 7.5, y1: 2.0, x2: 9.5, y2: 4.0, label: '🆘 SALA UCI', color: '#22c55e' },
       cover:  { x1: 4.0, y1: 4.0, x2: 6.0, y2: 6.0, label: '🧱 RECEPCIÓN', color: '#38bdf8' },
       doors:  [{ gx: 0.4, gy: 5.5 }, { gx: 4.5, gy: 0.4 }, { gx: 10.4, gy: 7.5 }],
+      consolePos: { gx: 5.5, gy: 2.2 },
+      barrelPositions: [{ gx: 1.5, gy: 5.2 }, { gx: 8.8, gy: 5.8 }],
+      cratePos: { gx: 3.5, gy: 8.5 },
       props: [
         // Hospital ward dividers & red-cross triage stations
         { gx: 3, gy: 4, h: 28, top: '#e2e8f0', l: '#cbd5e1', r: '#94a3b8' },
@@ -101,6 +121,9 @@ window.BuildingExplore = (() => {
       rescue: { x1: 1.0, y1: 6.0, x2: 3.0, y2: 8.0, label: '🆘 KIOSCO', color: '#22c55e' },
       cover:  { x1: 6.0, y1: 5.0, x2: 8.0, y2: 7.0, label: '🧱 CISTERNA', color: '#38bdf8' },
       doors:  [{ gx: 0.4, gy: 3.5 }, { gx: 7.5, gy: 0.4 }, { gx: 10.4, gy: 4.5 }],
+      consolePos: { gx: 2.0, gy: 2.0 },
+      barrelPositions: [{ gx: 4.5, gy: 6.0 }, { gx: 8.8, gy: 4.2 }],
+      cratePos: { gx: 5.2, gy: 8.5 },
       props: [
         // Red fuel pumps + canopy support pillars
         { gx: 3, gy: 4, h: 20, top: '#ef4444', l: '#dc2626', r: '#991b1b' },
@@ -117,6 +140,9 @@ window.BuildingExplore = (() => {
       rescue: { x1: 1.5, y1: 1.5, x2: 3.5, y2: 3.5, label: '🆘 CÁPSULA', color: '#22c55e' },
       cover:  { x1: 4.0, y1: 4.0, x2: 6.0, y2: 6.0, label: '🧱 ESCLUSA', color: '#38bdf8' },
       doors:  [{ gx: 0.4, gy: 5.5 }, { gx: 6.5, gy: 0.4 }, { gx: 10.4, gy: 3.5 }],
+      consolePos: { gx: 4.5, gy: 2.0 },
+      barrelPositions: [{ gx: 1.8, gy: 6.2 }, { gx: 8.5, gy: 2.2 }],
+      cratePos: { gx: 6.2, gy: 6.5 },
       props: [
         // Glowing green bio-containment vats!
         { gx: 3, gy: 5, h: 32, top: '#a3e635', l: '#10b981', r: '#047857' },
@@ -133,6 +159,9 @@ window.BuildingExplore = (() => {
       rescue: { x1: 7.0, y1: 1.0, x2: 9.0, y2: 3.0, label: '🆘 BÚNKER', color: '#22c55e' },
       cover:  { x1: 4.5, y1: 5.0, x2: 6.5, y2: 7.0, label: '🧱 TRINCHERA', color: '#38bdf8' },
       doors:  [{ gx: 0.4, gy: 7.5 }, { gx: 4.5, gy: 0.4 }, { gx: 10.4, gy: 5.5 }],
+      consolePos: { gx: 5.5, gy: 1.5 },
+      barrelPositions: [{ gx: 1.8, gy: 6.8 }, { gx: 8.8, gy: 4.8 }],
+      cratePos: { gx: 4.5, gy: 8.5 },
       props: [
         // Sandbag emplacements & ammo crates
         { gx: 3, gy: 2, h: 16, top: '#a16207', l: '#854d0e', r: '#713f12' },
@@ -150,6 +179,9 @@ window.BuildingExplore = (() => {
       rescue: { x1: 1.0, y1: 1.0, x2: 2.0, y2: 2.0, label: '', color: '#22c55e' },
       cover:  { x1: 2.0, y1: 6.0, x2: 4.0, y2: 8.0, label: '🧱 BARRERA', color: '#38bdf8' },
       doors:  [{ gx: 0.4, gy: 4.5 }, { gx: 4.5, gy: 0.4 }, { gx: 10.4, gy: 5.5 }, { gx: 5.5, gy: 10.4 }],
+      consolePos: { gx: 6.5, gy: 2.5 },
+      barrelPositions: [{ gx: 2.5, gy: 4.2 }, { gx: 7.5, gy: 6.5 }],
+      cratePos: { gx: 6.2, gy: 8.2 },
       props: [
         { gx: 2, gy: 2, h: 14, top: '#facc15', l: '#94a3b8', r: '#475569' },
         { gx: 8, gy: 2, h: 14, top: '#facc15', l: '#94a3b8', r: '#475569' },
@@ -167,7 +199,12 @@ window.BuildingExplore = (() => {
   let bullets = [];
   let miniTurrets = [];
   let effects = [];
+  let groundDecals = [];
+  let barrels = [];
+  let consoleObj = null;
+  let bonusCrate = null;
   let dragBox = null;
+  let suppressNextClick = false;
 
   let weaponKey = 'rifle';
   let dmgBonus = 1.0;
@@ -178,6 +215,11 @@ window.BuildingExplore = (() => {
   let rescueRole = 'shooter';
   let eventTimer = 115;
   let spawnTimer = 1.0;
+  let medicTriageTimer = 6.0;
+  let doorSealTimer = 0;
+  let sealedDoorIdx = -1;
+  let emergencyLights = false;
+  let extractionSurge = false;
   let active = false;
   let bossAmbush = false;
   let bossSpawned = false;
@@ -197,19 +239,40 @@ window.BuildingExplore = (() => {
     bossSpawned = false;
     weaponKey = arrivalData.weaponKey || 'rifle';
     dmgBonus = arrivalData.dmgBonus || 1.0;
-    grenades = 2 + GameState.state.roster.filter(m => m.role === 'demolition').length;
+    const mods = GameState.getRunModifiers ? GameState.getRunModifiers() : { bonusGrenades: 0 };
+    grenades = 2 + GameState.state.roster.filter(m => m.role === 'demolition').length + (mods.bonusGrenades || 0);
     lootProgress = 0;
     rescueProgress = 0;
     rescuedCivilian = false;
     rescueRole = GameState.SPECIALTY_KEYS[Math.floor(Math.random() * GameState.SPECIALTY_KEYS.length)];
     eventTimer = building.isEscape ? 85 : 115;
     spawnTimer = 1.0;
+    medicTriageTimer = 6.0;
+    doorSealTimer = 0;
+    sealedDoorIdx = -1;
+    emergencyLights = false;
+    extractionSurge = false;
     zombies = [];
     bullets = [];
     miniTurrets = [];
     effects = [];
+    groundDecals = [];
     dragBox = null;
+    suppressNextClick = false;
     totalLoot = { ...arrivalData.lootCollected };
+
+    consoleObj = layout.consolePos
+      ? { gx: layout.consolePos.gx, gy: layout.consolePos.gy, progress: 0, hacked: false }
+      : null;
+
+    barrels = (layout.barrelPositions || []).map(bp => ({
+      gx: bp.gx, gy: bp.gy, intact: true, hitFlash: 0
+    }));
+
+    const hasScav = GameState.state.roster.some(m => m.role === 'scavenger');
+    bonusCrate = (hasScav && layout.cratePos)
+      ? { gx: layout.cratePos.gx, gy: layout.cratePos.gy, collected: false }
+      : null;
 
     units = GameState.state.roster.map((m, i) => {
       const spec = GameState.SPECIALTIES[m.role];
@@ -222,7 +285,7 @@ window.BuildingExplore = (() => {
         gx, gy, targetGx: gx, targetGy: gy,
         hp: 85 + m.level * 12, maxHp: 85 + m.level * 12,
         speed: 2.35,
-        range: m.role === 'shooter' ? 4.8 : m.role === 'demolition' ? 3.8 : 3.4,
+        range: m.role === 'shooter' ? 5.4 : m.role === 'demolition' ? 3.8 : 3.4,
         cooldown: 0, angle: -Math.PI * 0.75, moving: false, selected: true
       };
     });
@@ -246,6 +309,22 @@ window.BuildingExplore = (() => {
     return true;
   }
 
+  function detonateBarrel(b) {
+    if (!b || !b.intact) return;
+    b.intact = false;
+    AudioFX.explode();
+    const iso = gridToIso(b.gx, b.gy);
+    effects.push({ type: 'ring', x: iso.x, y: iso.y, r: 10, maxR: 92, color: '#ef4444', life: 0.42 });
+    effects.push({ type: 'text', x: iso.x, y: iso.y - 22, text: '💥 ¡BARRIL EXPLOSIVO!', color: '#fb923c', life: 1.1 });
+    groundDecals.push({ gx: b.gx, gy: b.gy, type: 'crater', life: 1.0, maxLife: 14.0, scale: 0.85 });
+    for (const z of zombies) {
+      if (Math.hypot(z.gx - b.gx, z.gy - b.gy) <= 2.4) {
+        z.hp -= 190;
+        z.hitFlash = 0.22;
+      }
+    }
+  }
+
   function onMouseDown(sx, sy, button) {
     if (!active) return;
     if (button === 2) { issueOrder(sx, sy); return; }
@@ -260,6 +339,7 @@ window.BuildingExplore = (() => {
     const box = dragBox;
     dragBox = null;
     if (dx > 12 || dy > 12) {
+      suppressNextClick = true;
       const minX = Math.min(box.x1, box.x2), maxX = Math.max(box.x1, box.x2);
       const minY = Math.min(box.y1, box.y2), maxY = Math.max(box.y1, box.y2);
       units.forEach(u => {
@@ -270,7 +350,26 @@ window.BuildingExplore = (() => {
   }
 
   function onClick(sx, sy) {
+    if (suppressNextClick) { suppressNextClick = false; return; }
     if (!active) return;
+
+    // Direct click on intact explosive barrel within 18px screen radius -> focus/detonate without breaking click-to-move elsewhere
+    const clickedBarrel = barrels.find(b => {
+      if (!b.intact) return false;
+      const p = gridToIso(b.gx, b.gy);
+      return Math.hypot(p.x - sx, p.y - sy) <= 18;
+    });
+    if (clickedBarrel && units.length > 0) {
+      const shooter = units.reduce((a, b) =>
+        Math.hypot(a.gx - clickedBarrel.gx, a.gy - clickedBarrel.gy) < Math.hypot(b.gx - clickedBarrel.gx, b.gy - clickedBarrel.gy) ? a : b
+      );
+      const p1 = gridToIso(shooter.gx, shooter.gy);
+      const p2 = gridToIso(clickedBarrel.gx, clickedBarrel.gy);
+      shooter.angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+      detonateBarrel(clickedBarrel);
+      return;
+    }
+
     const clicked = units.find(u => {
       const p = gridToIso(u.gx, u.gy);
       return Math.hypot(p.x - sx, p.y - sy) < 18;
@@ -289,7 +388,13 @@ window.BuildingExplore = (() => {
     if (GameState.state.scrap < cost || miniTurrets.length >= 3) return false;
     GameState.state.scrap -= cost;
     const anchor = units.find(u => u.selected) || units[0];
-    miniTurrets.push({ gx: anchor ? anchor.gx : 5, gy: anchor ? anchor.gy : 5, cooldown: 0, angle: 0 });
+    miniTurrets.push({
+      gx: anchor ? anchor.gx : 5,
+      gy: anchor ? anchor.gy : 5,
+      cooldown: 0,
+      angle: 0,
+      hasEngBonus: hasEng
+    });
     AudioFX.build();
     return true;
   }
@@ -303,7 +408,17 @@ window.BuildingExplore = (() => {
     const iso = gridToIso(gx, gy);
     effects.push({ type: 'ring', x: iso.x, y: iso.y, r: 10, maxR: 95, color: '#fb923c', life: 0.4 });
     effects.push({ type: 'text', x: iso.x, y: iso.y - 20, text: '💣 ¡GRANADA!', color: '#fde047', life: 1 });
-    for (const z of zombies) if (Math.hypot(z.gx - gx, z.gy - gy) < 2.6) { z.hp -= 160; z.hitFlash = 0.22; }
+    const hasDemo = units.some(u => u.role === 'demolition');
+    if (hasDemo) {
+      groundDecals.push({ gx, gy, type: 'crater', life: 1.0, maxLife: 14.0, scale: 0.85 });
+    }
+    for (const z of zombies) {
+      if (Math.hypot(z.gx - gx, z.gy - gy) < 2.6) {
+        z.hp -= 160;
+        z.hitFlash = 0.22;
+        if (hasDemo) z.stunTimer = Math.max(z.stunTimer || 0, 1.6);
+      }
+    }
     return true;
   }
 
@@ -313,22 +428,42 @@ window.BuildingExplore = (() => {
     GameState.removeOneSurvivor();
     GameState.state.sacrificedCount += 1;
     GameState.state.morale = Math.max(0, GameState.state.morale - 25);
+    if (building && !building.isEscape && (lootProgress > 0 || totalLoot.food + totalLoot.scrap + totalLoot.fuel + totalLoot.parts > 0)) {
+      building.depletion = Math.min(0.90, +((building.depletion || 0) + 0.22).toFixed(2));
+    }
     GameState.clampStats();
     AudioFX.alarm();
     if (callbacks && callbacks.onComplete) {
-      callbacks.onComplete({ loot: totalLoot, escapedViaSacrifice: true, isVictoryEscape: false, leveledUp: [] });
+      callbacks.onComplete({ loot: totalLoot, escapedViaSacrifice: true, isAirliftResupply: false, isVictoryEscape: false, leveledUp: [] });
     }
     return true;
   }
 
+  function getDistrictMod() {
+    return (window.CityMap && typeof CityMap.getDistrictModifier === 'function' && building)
+      ? CityMap.getDistrictModifier(building.id)
+      : null;
+  }
+
+  function getEffectiveDanger() {
+    const mod = getDistrictMod();
+    return Math.min(4, building.danger + (mod && mod.key === 'horde' ? 1 : 0));
+  }
+
   function spawnIsoZombie() {
-    const d = layout.doors[Math.floor(Math.random() * layout.doors.length)];
+    const openDoors = layout.doors
+      .map((d, idx) => ({ d, idx }))
+      .filter(entry => !(doorSealTimer > 0 && entry.idx === sealedDoorIdx));
+    const doorPool = openDoors.length > 0 ? openDoors : layout.doors.map((d, idx) => ({ d, idx }));
+    const d = doorPool[Math.floor(Math.random() * doorPool.length)].d;
+
+    const effDanger = getEffectiveDanger();
     let type = 'walker';
     const r = Math.random();
     if (building.isEscape && eventTimer < 25 && r < 0.14) type = 'boss';
-    else if (building.danger >= 3 && r < 0.12) type = 'juggernaut';
-    else if (building.danger >= 3 && r < 0.22) type = 'necromancer';
-    else if (building.danger >= 2 && r < 0.32) type = 'screamer';
+    else if (effDanger >= 3 && r < 0.12) type = 'juggernaut';
+    else if (effDanger >= 3 && r < 0.22) type = 'necromancer';
+    else if (effDanger >= 2 && r < 0.32) type = 'screamer';
     else if (r < 0.42) type = 'exploder';
     else if (r < 0.52) type = 'stalker';
     else if (r < 0.64) type = 'spitter';
@@ -338,11 +473,11 @@ window.BuildingExplore = (() => {
     const hpMap = { walker: 42, runner: 30, crawler: 24, spitter: 48, screamer: 60, riot: 98, exploder: 54, stalker: 42, necromancer: 105, brute: 170, juggernaut: 290, boss: 420 };
     const spdMap = { walker: 1.05, runner: 1.8, crawler: 1.65, spitter: 1.15, screamer: 1.25, riot: 0.9, exploder: 1.25, stalker: 1.95, necromancer: 0.85, brute: 0.75, juggernaut: 0.68, boss: 0.65 };
     const dmgMap = { walker: 7, runner: 6, crawler: 6, spitter: 10, screamer: 9, riot: 10, exploder: 14, stalker: 10, necromancer: 10, brute: 18, juggernaut: 24, boss: 28 };
-    const hp = Math.round(hpMap[type] * (1 + (building.danger - 1) * 0.18));
+    const hp = Math.round(hpMap[type] * (1 + (effDanger - 1) * 0.18));
     zombies.push({
       gx: d.gx, gy: d.gy, type, hp, maxHp: hp,
       speed: spdMap[type], dmg: dmgMap[type],
-      explodes: type === 'exploder', attackCd: 0, hitFlash: 0
+      explodes: type === 'exploder', attackCd: 0, hitFlash: 0, stunTimer: 0
     });
   }
 
@@ -350,18 +485,35 @@ window.BuildingExplore = (() => {
     active = false;
     AudioFX.victory();
     const scavCount = GameState.state.roster.filter(m => m.role === 'scavenger').length;
-    const lootMult = (lootProgress / 100) * (1 + scavCount * 0.18);
+    const mod = getDistrictMod();
+    const effDanger = getEffectiveDanger();
+    const yieldMult = (GameState.getBuildingYieldMultiplier && building) ? GameState.getBuildingYieldMultiplier(building) : 1;
+    const sectorMult = (building && building.sector && BaseMaps && BaseMaps.BASES[building.sector])
+      ? (BaseMaps.BASES[building.sector].sectorLootMult || 1)
+      : 1;
+    const mods = GameState.getRunModifiers ? GameState.getRunModifiers() : { lootMult: 1, scrapMult: 1, specialZoneBonusLogistics: 0 };
+    const lootMult = (lootProgress / 100) * (1 + scavCount * 0.18) * (mod && mod.key === 'airdrop' ? 1.4 : 1.0) * yieldMult * sectorMult * (mods.lootMult || 1);
     if (!building.isEscape) {
       totalLoot.food += Math.round(building.loot.food * lootMult);
-      totalLoot.scrap += Math.round(building.loot.scrap * lootMult);
+      totalLoot.scrap += Math.round(building.loot.scrap * lootMult * (mod && mod.key === 'horde' ? 1.3 : 1.0) * (mods.scrapMult || 1));
       totalLoot.fuel += Math.round(building.loot.fuel * lootMult);
-      totalLoot.parts += Math.round(building.loot.parts * lootMult);
+      totalLoot.parts += Math.round(building.loot.parts * lootMult * (mod && mod.key === 'horde' ? 1.5 : 1.0));
+      if (building.isSpecial && mods.specialZoneBonusLogistics > 0) {
+        totalLoot.fuel += mods.specialZoneBonusLogistics;
+        totalLoot.parts += mods.specialZoneBonusLogistics;
+      }
+      if (lootProgress > 0 || true) {
+        building.depletion = Math.min(0.90, +((building.depletion || 0) + 0.22).toFixed(2));
+      }
     }
-    const leveled = GameState.grantTeamXp(45 + building.danger * 15);
+    const baseXp = 45 + effDanger * 15;
+    const xpAmt = Math.round(baseXp * (mod && mod.key === 'signal' ? 1.5 : 1.0));
+    const leveled = GameState.grantTeamXp(xpAmt);
     if (callbacks && callbacks.onComplete) {
       callbacks.onComplete({
         loot: totalLoot, escapedViaSacrifice: false,
-        isVictoryEscape: !!building.isEscape, rescued: rescuedCivilian, leveledUp: leveled
+        isAirliftResupply: !!building.isEscape,
+        isVictoryEscape: false, rescued: rescuedCivilian, leveledUp: leveled
       });
     }
   }
@@ -369,15 +521,56 @@ window.BuildingExplore = (() => {
   function update(dt) {
     if (!active) return;
     eventTimer = Math.max(0, eventTimer - dt);
+    if (doorSealTimer > 0) doorSealTimer = Math.max(0, doorSealTimer - dt);
 
+    for (let i = groundDecals.length - 1; i >= 0; i--) {
+      groundDecals[i].life -= dt / (groundDecals[i].maxLife || 14);
+      if (groundDecals[i].life <= 0) groundDecals.splice(i, 1);
+    }
+
+    // Hackable Console progression
+    if (consoleObj && !consoleObj.hacked) {
+      const hackers = units.filter(u => Math.hypot(u.gx - consoleObj.gx, u.gy - consoleObj.gy) <= 1.25);
+      if (hackers.length > 0) {
+        const hasEng = hackers.some(u => u.role === 'engineer');
+        const hackSpeed = (100 / 4.5) * (hasEng ? 2.0 : 1.0);
+        consoleObj.progress = Math.min(100, consoleObj.progress + hackSpeed * dt);
+        if (consoleObj.progress >= 100) {
+          consoleObj.hacked = true;
+          sealedDoorIdx = 0;
+          doorSealTimer = 25.0;
+          emergencyLights = true;
+          AudioFX.powerup();
+          const p = gridToIso(consoleObj.gx, consoleObj.gy);
+          effects.push({ type: 'ring', x: p.x, y: p.y, r: 8, maxR: 75, color: '#38bdf8', life: 0.45 });
+          effects.push({ type: 'text', x: p.x, y: p.y - 24, text: '💻 ¡TERMINAL ACTIVA! Puerta sellada +35% Saqueo', color: '#38bdf8', life: 2.0 });
+        }
+      }
+    }
+
+    // Scavenger bonus supply crate pickup
+    if (bonusCrate && !bonusCrate.collected) {
+      const picker = units.find(u => Math.hypot(u.gx - bonusCrate.gx, u.gy - bonusCrate.gy) <= 1.1);
+      if (picker) {
+        bonusCrate.collected = true;
+        totalLoot.food += 10;
+        totalLoot.scrap += 18;
+        totalLoot.parts += 3;
+        AudioFX.powerup();
+        const p = gridToIso(bonusCrate.gx, bonusCrate.gy);
+        effects.push({ type: 'text', x: p.x, y: p.y - 20, text: '🎒 +10🥫 +18⚙️ +3🔧', color: '#4ade80', life: 1.6 });
+      }
+    }
+
+    const mod = getDistrictMod();
     let lootRate = 0, rescueRate = 0;
     for (const u of units) {
       if (inZone(u.gx, u.gy, layout.loot)) {
-        const mult = (u.role === 'scavenger' ? 1.65 : 1.0) * (1 + (u.level - 1) * 0.2);
+        const mult = (u.role === 'scavenger' ? 1.65 : 1.0) * (1 + (u.level - 1) * 0.2) * (emergencyLights ? 1.35 : 1.0);
         lootRate += 4.6 * mult;
       }
       if (!rescuedCivilian && !building.isEscape && inZone(u.gx, u.gy, layout.rescue)) {
-        rescueRate += 7.5 * (1 + (u.level - 1) * 0.15);
+        rescueRate += 7.5 * (1 + (u.level - 1) * 0.15) * (mod && mod.key === 'signal' ? 1.25 : 1.0);
       }
     }
 
@@ -399,19 +592,29 @@ window.BuildingExplore = (() => {
           effects.push({ type: 'text', x: rc.x, y: rc.y - 24, text: `🤝 ¡Rescataste a ${newMember.name}!`, color: '#4ade80', life: 2.0 });
         }
       }
-      if (lootProgress >= 100 || eventTimer <= 0) { finishMission(); return; }
+      if (lootProgress >= 100 && !extractionSurge) {
+        extractionSurge = true;
+        eventTimer = Math.min(eventTimer, 8.0);
+        AudioFX.powerup();
+        effects.push({ type: 'text', x: 512, y: 92, text: '🚁 ¡EXTRACCIÓN INMINENTE! Aguanta o limpia la zona', color: '#4ade80', life: 2.2 });
+      }
+      if (extractionSurge && (zombies.length === 0 || eventTimer <= 0)) {
+        finishMission();
+        return;
+      }
+      if (eventTimer <= 0) { finishMission(); return; }
     }
 
     spawnTimer -= dt;
-    if (spawnTimer <= 0) {
+    if (spawnTimer <= 0 && !extractionSurge) {
       spawnIsoZombie();
-      spawnTimer = Math.max(0.55, 1.5 - building.danger * 0.16);
+      spawnTimer = Math.max(0.55, 1.5 - getEffectiveDanger() * 0.16);
     }
 
     // Roaming Giant Boss breaches into the isometric building if you ignored the map warning!
     if (bossAmbush && !bossSpawned && eventTimer < 112) {
       bossSpawned = true;
-      AudioFX.alarm();
+      AudioFX.bossRoar();
       const d = layout.doors[0];
       const p = gridToIso(d.gx, d.gy);
       effects.push({ type: 'text', x: 512, y: 120, text: '☠️ ¡EL COLOSO ERRANTE IRRUMPIÓ EN EL EDIFICIO!', color: '#ef4444', life: 2.5 });
@@ -420,12 +623,28 @@ window.BuildingExplore = (() => {
         gx: d.gx, gy: d.gy, type: 'city_boss',
         hp: 680 + building.danger * 100,
         maxHp: 680 + building.danger * 100,
-        speed: 0.72, dmg: 32, explodes: false, isCityBoss: true, attackCd: 0, hitFlash: 0
+        speed: 0.72, dmg: 32, explodes: false, isCityBoss: true, attackCd: 0, hitFlash: 0, stunTimer: 0
       });
     }
 
     const dmgMult = GameState.getDamageMultiplier();
     const hasMedic = units.some(u => u.role === 'medic');
+    if (hasMedic) {
+      medicTriageTimer -= dt;
+      if (medicTriageTimer <= 0) {
+        medicTriageTimer = 6.0;
+        let healedCover = false;
+        for (const u of units) {
+          if (u.inCover && u.hp < u.maxHp) {
+            u.hp = Math.min(u.maxHp, u.hp + 10);
+            healedCover = true;
+            const p = gridToIso(u.gx, u.gy);
+            effects.push({ type: 'text', x: p.x, y: p.y - 18, text: '+10🩺', color: '#f472b6', life: 0.9 });
+          }
+        }
+        if (healedCover) AudioFX.powerup();
+      }
+    }
 
     for (let i = units.length - 1; i >= 0; i--) {
       const u = units[i];
@@ -451,29 +670,51 @@ window.BuildingExplore = (() => {
       u.inCover = inZone(u.gx, u.gy, layout.cover);
 
       u.cooldown = Math.max(0, u.cooldown - dt);
-      if (zombies.length > 0 && u.cooldown <= 0) {
-        let target = null, bestD = u.range;
-        for (const z of zombies) {
-          const d = Math.hypot(z.gx - u.gx, z.gy - u.gy);
-          if (d <= bestD) { bestD = d; target = z; }
-        }
-        if (target) {
-          const p1 = gridToIso(u.gx, u.gy), p2 = gridToIso(target.gx, target.gy);
+      if (u.cooldown <= 0) {
+        // Auto-target intact explosive barrel if a zombie is within 2.2 grid blast radius!
+        const hotBarrel = barrels.find(b =>
+          b.intact
+          && Math.hypot(b.gx - u.gx, b.gy - u.gy) <= u.range
+          && zombies.some(z => Math.hypot(z.gx - b.gx, z.gy - b.gy) <= 2.2)
+        );
+        if (hotBarrel) {
+          const p1 = gridToIso(u.gx, u.gy), p2 = gridToIso(hotBarrel.gx, hotBarrel.gy);
           u.angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
-          const lvlMult = 1 + (u.level - 1) * 0.22;
-          const coverBoost = u.inCover ? 1.3 : 1.0;
-          const baseDmg = (weaponKey === 'laser' ? 20 : 14) * dmgBonus * dmgMult * lvlMult * coverBoost;
-          u.cooldown = u.role === 'shooter' ? 0.28 : u.role === 'demolition' ? 0.95 : 0.42;
-          AudioFX.shoot();
-          bullets.push({
-            gx: u.gx, gy: u.gy, target, speed: 9.5,
-            dmg: u.role === 'shooter' ? baseDmg * 1.35 : baseDmg,
-            splash: u.role === 'demolition' ? 1.35 : 0, color: u.color
-          });
+          u.cooldown = u.role === 'shooter' ? 0.28 : 0.42;
+          detonateBarrel(hotBarrel);
+          continue;
+        }
+
+        if (zombies.length > 0) {
+          let target = null, bestD = u.range;
+          for (const z of zombies) {
+            const d = Math.hypot(z.gx - u.gx, z.gy - u.gy);
+            if (d <= bestD) { bestD = d; target = z; }
+          }
+          if (target) {
+            const p1 = gridToIso(u.gx, u.gy), p2 = gridToIso(target.gx, target.gy);
+            u.angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+            const lvlMult = 1 + (u.level - 1) * 0.22;
+            const coverBoost = u.inCover ? 1.3 : 1.0;
+            const baseDmg = (weaponKey === 'laser' ? 20 : 14) * dmgBonus * dmgMult * lvlMult * coverBoost;
+            const isCrit = u.role === 'shooter' && Math.random() < 0.25;
+            const finalDmg = u.role === 'shooter'
+              ? baseDmg * 1.35 * (isCrit ? 1.75 : 1.0)
+              : baseDmg;
+            u.cooldown = u.role === 'shooter' ? 0.28 : u.role === 'demolition' ? 0.95 : 0.42;
+            AudioFX.shoot();
+            bullets.push({
+              gx: u.gx, gy: u.gy, target, speed: 9.5,
+              dmg: finalDmg,
+              isCrit,
+              splash: u.role === 'demolition' ? 1.35 : 0, color: isCrit ? '#facc15' : u.color
+            });
+          }
         }
       }
     }
 
+    const hasEng = units.some(u => u.role === 'engineer');
     for (const mt of miniTurrets) {
       mt.cooldown = Math.max(0, mt.cooldown - dt);
       if (zombies.length > 0 && mt.cooldown <= 0) {
@@ -481,7 +722,7 @@ window.BuildingExplore = (() => {
         if (Math.hypot(target.gx - mt.gx, target.gy - mt.gy) < 4.5) {
           const p1 = gridToIso(mt.gx, mt.gy), p2 = gridToIso(target.gx, target.gy);
           mt.angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
-          mt.cooldown = 0.28;
+          mt.cooldown = (hasEng || mt.hasEngBonus) ? 0.28 / 1.35 : 0.28;
           bullets.push({ gx: mt.gx, gy: mt.gy, target, speed: 9.5, dmg: 14 * dmgMult, color: '#fbbf24' });
         }
       }
@@ -493,12 +734,15 @@ window.BuildingExplore = (() => {
       const dx = b.target.gx - b.gx, dy = b.target.gy - b.gy;
       const dist = Math.hypot(dx, dy);
       if (dist < 0.35) {
+        const p = gridToIso(b.target.gx, b.target.gy);
         if (b.splash) {
-          const p = gridToIso(b.target.gx, b.target.gy);
           effects.push({ type: 'ring', x: p.x, y: p.y, r: 6, maxR: 48, color: '#fb923c', life: 0.25 });
           for (const z of zombies) if (Math.hypot(z.gx - b.target.gx, z.gy - b.target.gy) <= b.splash) { z.hp -= b.dmg; z.hitFlash = 0.12; }
         } else {
           b.target.hp -= b.dmg; b.target.hitFlash = 0.1;
+          if (b.isCrit) {
+            effects.push({ type: 'text', x: p.x, y: p.y - 16, text: 'CRÍT!', color: '#facc15', life: 0.55 });
+          }
         }
         bullets.splice(i, 1);
       } else {
@@ -511,6 +755,7 @@ window.BuildingExplore = (() => {
       const z = zombies[i];
       if (z.hitFlash > 0) z.hitFlash -= dt;
       if (z.attackCd > 0) z.attackCd -= dt;
+      if (z.stunTimer > 0) z.stunTimer -= dt;
       if (z.hp <= 0) {
         GameState.state.zombiesKilled += 1;
         if (z.isCityBoss) {
@@ -528,6 +773,8 @@ window.BuildingExplore = (() => {
         zombies.splice(i, 1);
         continue;
       }
+      if (z.stunTimer > 0) continue;
+
       const target = units.reduce((a, b) => Math.hypot(a.gx - z.gx, a.gy - z.gy) < Math.hypot(b.gx - z.gx, b.gy - z.gy) ? a : b);
       const dx = target.gx - z.gx, dy = target.gy - z.gy;
       const dist = Math.hypot(dx, dy);
@@ -538,8 +785,10 @@ window.BuildingExplore = (() => {
           AudioFX.hit();
         }
       } else {
-        z.gx += (dx / dist) * z.speed * dt;
-        z.gy += (dy / dist) * z.speed * dt;
+        const stalkerSlow = (emergencyLights && z.type === 'stalker') ? 0.65 : 1.0;
+        const effSpd = z.speed * stalkerSlow;
+        z.gx += (dx / dist) * effSpd * dt;
+        z.gy += (dy / dist) * effSpd * dt;
       }
     }
 
@@ -553,24 +802,65 @@ window.BuildingExplore = (() => {
   }
 
   function render(ctx, w, h, t) {
-    ctx.fillStyle = '#0c111a';
+    ctx.imageSmoothingEnabled = false;
+    // Lush Pixel-Art Grass & Concrete Exterior surrounding the isometric building!
+    ctx.fillStyle = '#1b3019';
     ctx.fillRect(0, 0, w, h);
 
-    // Custom-themed 11x11 Isometric Floor
+    // Outer pixel grass & concrete sidewalk ring around the building
+    for (let gx = -2; gx < GRID + 2; gx++) {
+      for (let gy = -2; gy < GRID + 2; gy++) {
+        if (gx >= 0 && gx < GRID && gy >= 0 && gy < GRID) continue;
+        const p = gridToIso(gx + 0.5, gy + 0.5);
+        const isSidewalk = gx === -1 || gy === -1 || gx === GRID || gy === GRID;
+        const fill = isSidewalk
+          ? ((gx + gy) % 2 === 0 ? '#475569' : '#3f4c5e')
+          : ((gx + gy) % 2 === 0 ? '#2b4a24' : '#24401e');
+        Art.drawIsoTile(ctx, p.x, p.y, TW, TH, fill, 'rgba(0,0,0,0.2)');
+      }
+    }
+
+    // Custom-themed 11x11 Isometric Pixel Floor with subtle pixel tile cracks/debris
     for (let gx = 0; gx < GRID; gx++) {
       for (let gy = 0; gy < GRID; gy++) {
         const p = gridToIso(gx + 0.5, gy + 0.5);
         let fill = (gx + gy) % 2 === 0 ? layout.floorA : layout.floorB;
-        let stroke = 'rgba(148, 163, 184, 0.12)';
+        let stroke = 'rgba(0, 0, 0, 0.28)';
 
         if (inZone(gx + 0.5, gy + 0.5, layout.loot)) {
-          fill = 'rgba(245, 158, 11, 0.30)'; stroke = '#fbbf24';
+          fill = 'rgba(245, 158, 11, 0.34)'; stroke = '#fbbf24';
         } else if (!building?.isEscape && !rescuedCivilian && inZone(gx + 0.5, gy + 0.5, layout.rescue)) {
-          fill = 'rgba(34, 197, 94, 0.30)'; stroke = '#4ade80';
+          fill = 'rgba(34, 197, 94, 0.34)'; stroke = '#4ade80';
         } else if (inZone(gx + 0.5, gy + 0.5, layout.cover)) {
-          fill = 'rgba(56, 189, 248, 0.25)'; stroke = '#38bdf8';
+          fill = 'rgba(56, 189, 248, 0.28)'; stroke = '#38bdf8';
         }
         Art.drawIsoTile(ctx, p.x, p.y, TW, TH, fill, stroke);
+
+        // Pixel floor details (scuffs, debris, floor rivets)
+        const hsh = (gx * 19 + gy * 37) % 13;
+        if (hsh === 0) {
+          ctx.fillStyle = 'rgba(0,0,0,0.25)';
+          ctx.fillRect(Math.round(p.x - 5), Math.round(p.y - 1), 8, 3);
+        } else if (hsh === 6) {
+          ctx.fillStyle = 'rgba(255,255,255,0.08)';
+          ctx.fillRect(Math.round(p.x + 2), Math.round(p.y - 2), 4, 3);
+        }
+      }
+    }
+
+    // Emergency lights subtle illumination overlay when Console hacked
+    if (emergencyLights) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+
+    // Ground decals (explosion craters)
+    if (typeof Art.drawDecal === 'function') {
+      for (const d of groundDecals) {
+        const p = gridToIso(d.gx, d.gy);
+        Art.drawDecal(ctx, p.x, p.y, d.type, Math.min(1, d.life * 2), d.scale || 1);
       }
     }
 
@@ -586,17 +876,24 @@ window.BuildingExplore = (() => {
       ctx.restore();
     }
 
-    // Extruded Back Walls themed to this specific building
+    // Extruded Back Walls themed to this specific building (highlighting sealed door!)
+    const sealedDoor = (doorSealTimer > 0 && sealedDoorIdx >= 0) ? layout.doors[sealedDoorIdx] : null;
     for (let i = 0; i < GRID; i++) {
       const isDoorNW = layout.doors.some(d => d.gy < 1 && Math.abs(d.gx - (i + 0.5)) < 1.1);
+      const isSealedNW = sealedDoor && sealedDoor.gy < 1 && Math.abs(sealedDoor.gx - (i + 0.5)) < 1.1;
       const pNW = gridToIso(i + 0.5, 0.15);
-      Art.drawIsoBox(ctx, pNW.x, pNW.y, TW * 0.9, TH * 0.3, isDoorNW ? 8 : 34,
-        isDoorNW ? '#7f1d1d' : layout.wallTop, isDoorNW ? '#ef4444' : layout.wallL, isDoorNW ? '#991b1b' : layout.wallR);
+      Art.drawIsoBox(ctx, pNW.x, pNW.y, TW * 0.9, TH * 0.3, isDoorNW ? (isSealedNW ? 24 : 8) : 34,
+        isSealedNW ? '#0284c7' : isDoorNW ? '#7f1d1d' : layout.wallTop,
+        isSealedNW ? '#38bdf8' : isDoorNW ? '#ef4444' : layout.wallL,
+        isSealedNW ? '#0369a1' : isDoorNW ? '#991b1b' : layout.wallR);
 
       const isDoorNE = layout.doors.some(d => d.gx < 1 && Math.abs(d.gy - (i + 0.5)) < 1.1);
+      const isSealedNE = sealedDoor && sealedDoor.gx < 1 && Math.abs(sealedDoor.gy - (i + 0.5)) < 1.1;
       const pNE = gridToIso(0.15, i + 0.5);
-      Art.drawIsoBox(ctx, pNE.x, pNE.y, TW * 0.3, TH * 0.9, isDoorNE ? 8 : 34,
-        isDoorNE ? '#7f1d1d' : layout.wallTop, isDoorNE ? '#991b1b' : layout.wallL, isDoorNE ? '#ef4444' : layout.wallR);
+      Art.drawIsoBox(ctx, pNE.x, pNE.y, TW * 0.3, TH * 0.9, isDoorNE ? (isSealedNE ? 24 : 8) : 34,
+        isSealedNE ? '#0284c7' : isDoorNE ? '#7f1d1d' : layout.wallTop,
+        isSealedNE ? '#0369a1' : isDoorNE ? '#991b1b' : layout.wallL,
+        isSealedNE ? '#38bdf8' : isDoorNE ? '#ef4444' : layout.wallR);
     }
 
     const drawZoneLabel = (z, txt) => {
@@ -616,7 +913,7 @@ window.BuildingExplore = (() => {
       drawZoneLabel(layout.rescue, `${layout.rescue.label} ${Math.floor(rescueProgress)}%`);
     }
 
-    // Depth-sorted unique 3D furniture/props, trapped civilian, turrets, units, zombies
+    // Depth-sorted unique 3D furniture/props, console, barrels, bonus crate, trapped civilian, turrets, units, zombies
     const drawables = [];
 
     for (const pr of layout.props) {
@@ -625,6 +922,61 @@ window.BuildingExplore = (() => {
         draw: () => {
           const p = gridToIso(pr.gx + 0.5, pr.gy + 0.5);
           Art.drawIsoBox(ctx, p.x, p.y, TW * 0.72, TH * 0.72, pr.h, pr.top, pr.l, pr.r);
+        }
+      });
+    }
+
+    if (consoleObj) {
+      drawables.push({
+        depth: consoleObj.gx + consoleObj.gy,
+        draw: () => {
+          const p = gridToIso(consoleObj.gx, consoleObj.gy);
+          if (typeof Art.drawProp === 'function') {
+            Art.drawProp(ctx, p.x, p.y, 'prop:console', { scale: 0.9, pulse: consoleObj.hacked ? 0 : t * 4 });
+          }
+          if (!consoleObj.hacked && consoleObj.progress > 0 && typeof Art.drawFloatingBar === 'function') {
+            Art.drawFloatingBar(ctx, p.x, p.y - 26, 36, consoleObj.progress / 100, '#38bdf8');
+          }
+          ctx.save();
+          ctx.font = 'bold 9.5px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillStyle = consoleObj.hacked ? '#4ade80' : '#7dd3fc';
+          ctx.fillText(consoleObj.hacked ? '💻 ACTIVA' : '💻 TERMINAL', p.x, p.y + 22);
+          ctx.restore();
+        }
+      });
+    }
+
+    for (const b of barrels) {
+      if (!b.intact) continue;
+      drawables.push({
+        depth: b.gx + b.gy,
+        draw: () => {
+          const p = gridToIso(b.gx, b.gy);
+          if (typeof Art.drawProp === 'function') {
+            Art.drawProp(ctx, p.x, p.y, 'prop:barrel_red', { scale: 0.86, hitFlash: b.hitFlash });
+          }
+          ctx.save();
+          ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillStyle = '#fca5a5';
+          ctx.fillText('💥', p.x, p.y - 18);
+          ctx.restore();
+        }
+      });
+    }
+
+    if (bonusCrate && !bonusCrate.collected) {
+      drawables.push({
+        depth: bonusCrate.gx + bonusCrate.gy,
+        draw: () => {
+          const p = gridToIso(bonusCrate.gx, bonusCrate.gy);
+          if (typeof Art.drawProp === 'function') {
+            Art.drawProp(ctx, p.x, p.y, 'prop:crate', { scale: 0.92, pulse: t * 5 });
+          }
+          ctx.save();
+          ctx.font = 'bold 9.5px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillStyle = '#fde047';
+          ctx.fillText('🎒 ALIJOS', p.x, p.y + 20);
+          ctx.restore();
         }
       });
     }
@@ -646,7 +998,7 @@ window.BuildingExplore = (() => {
         depth: mt.gx + mt.gy,
         draw: () => {
           const p = gridToIso(mt.gx, mt.gy);
-          Art.drawTower(ctx, p.x, p.y, 'mg', 1, mt.angle, t);
+          Art.drawTower(ctx, p.x, p.y, 'mini', 1, mt.angle, t);
         }
       });
     }
@@ -667,6 +1019,12 @@ window.BuildingExplore = (() => {
         draw: () => {
           const p = gridToIso(z.gx, z.gy);
           Art.drawZombie(ctx, p.x, p.y, z.type, t, { hp: z.hp, maxHp: z.maxHp, hitFlash: z.hitFlash, scale: z.isCityBoss ? 1.55 : 0.9, facing: 1 });
+          if (z.stunTimer > 0) {
+            ctx.save();
+            ctx.fillStyle = '#fde047'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText('💫ATURDIDO', p.x, p.y - 26);
+            ctx.restore();
+          }
         }
       });
     }
@@ -701,7 +1059,11 @@ window.BuildingExplore = (() => {
       ctx.restore();
     }
 
-    // Top Isometric HUD showing unique building theme name
+    if (typeof Art.drawAtmosphere === 'function') {
+      Art.drawAtmosphere(ctx, w, h, t, { mode: 'explore', intensity: extractionSurge ? 0.6 : 0.36 });
+    }
+
+    // Top Isometric HUD showing unique building theme name + extraction banner
     ctx.save();
     ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
     ctx.beginPath(); ctx.roundRect(14, 10, 996, 36, 8); ctx.fill();
@@ -722,10 +1084,13 @@ window.BuildingExplore = (() => {
       ctx.fillText(rescuedCivilian ? '🤝 ¡Rescatado!' : `🆘 Rescate: ${Math.floor(rescueProgress)}%`, 504, 31);
     }
 
-    ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 13px sans-serif';
-    ctx.fillText(`⏱️ ${Math.ceil(eventTimer)}s`, 705, 32);
-    ctx.fillStyle = '#cbd5e1'; ctx.font = '11px sans-serif';
-    ctx.fillText('Arrastra = Sel. | Clic = Mover', 790, 32);
+    ctx.fillStyle = extractionSurge ? '#4ade80' : '#38bdf8';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillText(extractionSurge ? `🚁 ¡EXTRACCIÓN INMINENTE! ${Math.ceil(eventTimer)}s` : `⏱️ ${Math.ceil(eventTimer)}s`, 695, 32);
+    if (!extractionSurge) {
+      ctx.fillStyle = '#cbd5e1'; ctx.font = '11px sans-serif';
+      ctx.fillText('Arrastra = Sel. | Clic = Mover/Barril', 790, 32);
+    }
     ctx.restore();
   }
 
@@ -734,4 +1099,4 @@ window.BuildingExplore = (() => {
     onMouseDown, onMouseMove, onMouseUp, onClick, update, render,
     getRoomIndex: () => 1, getTotalRooms: () => 1, getGrenades: () => grenades
   };
-})();
+});
