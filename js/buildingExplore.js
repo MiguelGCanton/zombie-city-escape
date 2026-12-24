@@ -378,7 +378,7 @@
       units.forEach(u => u.selected = (u === clicked));
       return;
     }
-    issueOrder(sx, sy);
+    units.forEach(u => { u.selected = false; });
   }
 
   function deployMiniTurret() {
@@ -803,6 +803,8 @@
 
   function render(ctx, w, h, t) {
     ctx.imageSmoothingEnabled = false;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
     // Lush Pixel-Art Grass & Concrete Exterior surrounding the isometric building!
     ctx.fillStyle = '#1b3019';
     ctx.fillRect(0, 0, w, h);
@@ -1089,7 +1091,7 @@
     ctx.fillText(extractionSurge ? `🚁 ¡EXTRACCIÓN INMINENTE! ${Math.ceil(eventTimer)}s` : `⏱️ ${Math.ceil(eventTimer)}s`, 695, 32);
     if (!extractionSurge) {
       ctx.fillStyle = '#cbd5e1'; ctx.font = '11px sans-serif';
-      ctx.fillText('Arrastra = Sel. | Clic = Mover/Barril', 790, 32);
+      ctx.fillText('Clic Izq = Sel./Barril | Clic Der = Mover', 790, 32);
     }
     ctx.restore();
   }

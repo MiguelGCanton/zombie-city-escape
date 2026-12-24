@@ -4,12 +4,14 @@
 (function (root, factory) {
   const GameStateRef = (root && root.GameState) || (typeof require === 'function' ? require('./state.js') : null);
   const BaseMapsRef = (root && root.BaseMaps) || (typeof require === 'function' ? require('./baseMaps.js') : null);
-  const api = factory(GameStateRef, BaseMapsRef, root);
+  const BaseDefenseDataRef = (root && root.BaseDefenseData) || (typeof require === 'function' ? require('./baseDefenseData.js') : null);
+  const BaseDefenseRendererRef = (root && root.BaseDefenseRenderer) || (typeof require === 'function' ? require('./baseDefenseRenderer.js') : null);
+  const api = factory(GameStateRef, BaseMapsRef, BaseDefenseDataRef, BaseDefenseRendererRef, root);
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   }
   root.BaseDefense = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (GameState, BaseMaps, root) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (GameState, BaseMaps, BaseDefenseData, BaseDefenseRenderer, root) {
   const WORLD = BaseMaps ? BaseMaps.WORLD : 600;
   const BASE_RADIUS = 38;
 
@@ -121,9 +123,27 @@
     panKeys[code] = !!down;
   }
 
-  function adjustZoom(deltaY) {
-    const factor = deltaY > 0 ? 0.88 : 1.13;
-    camZoom = Math.max(0.15, Math.min(1.10, camZoom * factor));
+  function panByWheel(deltaX, deltaY) {
+    const sx = Number.isFinite(deltaX) ? Math.max(-180, Math.min(180, deltaX)) : 0;
+    const sy = Number.isFinite(deltaY) ? Math.max(-180, Math.min(180, deltaY)) : 0;
+    if (Math.abs(sx) < 0.01 && Math.abs(sy) < 0.01) return;
+    const isoDx = sx / (ISO_SX * camZoom);
+    const isoDy = sy / (ISO_SY * camZoom);
+    camX += (isoDx + isoDy) * 0.5;
+    camY += (isoDy - isoDx) * 0.5;
+    clampCamera();
+  }
+
+  function adjustZoom(deltaY, anchorSx = CAM_CENTER_X, anchorSy = CAM_CENTER_Y) {
+    if (!Number.isFinite(deltaY) || Math.abs(deltaY) < 0.01) return;
+    const before = screenToWorld(anchorSx, anchorSy);
+    const clamped = Math.max(-120, Math.min(120, deltaY));
+    const factor = Math.exp(-clamped * 0.0022);
+    camZoom = Math.max(0.16, Math.min(0.88, camZoom * factor));
+    const after = screenToWorld(anchorSx, anchorSy);
+    camX += (before.wx - after.wx);
+    camY += (before.wy - after.wy);
+    clampCamera();
   }
 
   function toggleZoom() {
@@ -165,221 +185,29 @@
     return { x: cx, y: cy };
   }
 
-  const TOWER_DEFS = {
-    // Distinct tactical turret roles on 4000x4000 map:
-    // flame (short, ignites zombies -> burning aura hurts nearby zombies)
-    // tesla (short, chains & strongly slows zombies + aliens)
-    // mg (medium, very fast fire rate, low dmg per shot)
-    // aa (medium, medium dmg, ONLY attacks flying Alien Ships)
-    // sniper (long range, slow fire rate, massive damage)
-    mg:     { name: 'Metralleta',    cost: 35, range: 520, rate: 0.11, dmg: 8,   color: '#fde047' },
-    sniper: { name: 'Francotirador', cost: 55, range: 980, rate: 1.65, dmg: 115, color: '#38bdf8' },
-    flame:  { name: 'Lanzallamas',   cost: 65, range: 280, rate: 0.20, dmg: 7,   color: '#fb923c', splash: 115, ignites: true },
-    tesla:  { name: 'Bobina Tesla',  cost: 75, range: 310, rate: 0.58, dmg: 18,  color: '#818cf8', chain: 5, slow: 0.48 },
-    aa:     { name: 'Antiaéreo SAM', cost: 50, range: 640, rate: 0.48, dmg: 34,  color: '#e879f9', antiAirOnly: true }
-  };
-
-  const UNIT_DEFS = {
-    civilian:    { name: 'Persona',       cost: 15, hp: 50,  speed: 78,  range: 0,   rate: 1.0,  dmg: 0,  color: '#cbd5e1' },
-    rifleman:    { name: 'Fusilero',      cost: 15, hp: 72,  speed: 75,  range: 125, rate: 0.34, dmg: 15, color: '#fde047' },
-    pyro:        { name: 'Piromaniaco',   cost: 25, hp: 92,  speed: 66,  range: 82,  rate: 0.22, dmg: 11, color: '#fb923c', splash: 40, ignoresCover: true },
-    heavysniper: { name: 'Francotirador', cost: 30, hp: 60,  speed: 64,  range: 210, rate: 1.0,  dmg: 50, color: '#38bdf8' },
-    grenadier:   { name: 'Granadero',     cost: 35, hp: 82,  speed: 62,  range: 155, rate: 1.15, dmg: 38, color: '#fca5a5', splash: 54, ignoresCover: true },
-    tank_melee:  { name: 'Tanque Escudo', cost: 25, hp: 210, speed: 68,  range: 36,  rate: 0.65, dmg: 28, color: '#facc15', melee: true, tauntRadius: 165, armor: 0.35, splash: 38 },
-    field_medic: { name: 'Médico Campo',  cost: 25, hp: 80,  speed: 74,  range: 110, rate: 0.60, dmg: 9,  color: '#34d399', healRadius: 96, healAmount: 18, healRate: 1.5 },
-    scout:       { name: 'Explorador',    cost: 0,  hp: 62,  speed: 132, range: 115, rate: 0.24, dmg: 9,  color: '#22d3ee', isScout: true, gemRadiusMult: 2.5 },
-    mechanic:    { name: 'Reparador',     cost: 20, hp: 90,  speed: 84,  range: 85,  rate: 0.75, dmg: 7,  color: '#f59e0b', isMechanic: true, repairRadius: 185, repairAmount: 24, repairRate: 1.35 }
-  };
-
-  const VEHICLE_DEFS = {
-    apc:      { name: 'Blindado APC', cost: 70,  hp: 260, speed: 94, capacity: 4, range: 135, rate: 0.28, dmg: 12, color: '#7dd3fc' },
-    ramtruck: { name: 'Aplanadora',   cost: 85,  hp: 380, speed: 82, capacity: 2, range: 92,  rate: 0.55, dmg: 10, ramDmg: 44, color: '#fbbf24' },
-    tank:     { name: 'Tanque Lig.',  cost: 110, hp: 420, speed: 58, capacity: 1, range: 205, rate: 1.35, dmg: 68, splash: 65, ignoresCover: true, color: '#a3e635' }
-  };
-
-  const VS_UPGRADE_POOL = [
-    {
-      id: 'speed', icon: '⚡', title: 'Botas Tácticas',
-      desc: 'Soldados +15% velocidad de movimiento y +10% cadencia.',
-      apply: (vs) => { vs.soldierSpeedMult += 0.15; vs.fireRateMult += 0.10; }
-    },
-    {
-      id: 'multishot', icon: '🔫', title: 'Proyectiles Extra (+1)',
-      desc: 'Soldados y torretas disparan +1 proyectil adicional simultáneo.',
-      apply: (vs) => { vs.extraProjectiles += 1; }
-    },
-    {
-      id: 'damage', icon: '💥', title: 'Munición de Alto Calibre',
-      desc: '+22% daño global para soldados, vehículos y torretas.',
-      apply: (vs) => { vs.dmgMult += 0.22; }
-    },
-    {
-      id: 'firerate', icon: '🔥', title: 'Cadencia Frenética',
-      desc: '+20% velocidad de disparo para todo tu ejército.',
-      apply: (vs) => { vs.fireRateMult += 0.20; }
-    },
-    {
-      id: 'range', icon: '🎯', title: 'Miras Telescópicas',
-      desc: '+20% alcance de disparo para soldados y torretas.',
-      apply: (vs) => { vs.rangeMult += 0.20; }
-    },
-    {
-      id: 'armor', icon: '🛡️', title: 'Blindaje Reforzado',
-      desc: '+25% salud máxima a tropas/vehículos y +20 HP máx. (+25 curación) a la Base.',
-      apply: (vs) => {
-        vs.hpMult += 0.25;
-        vs.bonusBaseHp = (vs.bonusBaseHp || 0) + 20;
-        const wearEff = GameState.getWearEffects ? GameState.getWearEffects() : null;
-        GameState.state.baseMaxHp = wearEff ? wearEff.effectiveBaseMaxHp : (GameState.state.baseMaxHp + 20);
-        GameState.state.baseHp = Math.min(GameState.state.baseMaxHp, GameState.state.baseHp + 25);
-      }
-    },
-    {
-      id: 'turbo', icon: '🚙', title: 'Motores Turbo',
-      desc: 'Vehículos +25% velocidad (ideales para recoger gemas XP) y +30% daño.',
-      apply: (vs) => { vs.vehicleMult += 0.30; }
-    },
-    {
-      id: 'lightning', icon: '🌩️', title: 'Tormenta Estática',
-      desc: 'Cada pocos segundos cae un rayo automático sobre zombies cercanos.',
-      apply: (vs) => { vs.lightningLevel += 1; }
-    },
-    {
-      id: 'scav', icon: '💰', title: 'Chatarrero Experto',
-      desc: '+30% Chatarra por zombie y las gemas XP duran el doble en el suelo.',
-      apply: (vs) => { vs.scrapMult += 0.30; vs.gemLifeMult = (vs.gemLifeMult || 1) + 0.8; }
-    },
-    {
-      id: 'cryo_rounds', icon: '❄️', title: 'Munición Criogénica',
-      desc: 'Los disparos ralentizan a los zombies un 35% durante 1.4s.',
-      apply: (vs) => { vs.cryoLevel = (vs.cryoLevel || 0) + 1; }
-    },
-    {
-      id: 'magnetic_boots', icon: '🧲', title: 'Imanes Tácticos',
-      desc: '+35% radio de recogida de gemas XP y +15% velocidad de soldados.',
-      apply: (vs) => { vs.magnetLevel = (vs.magnetLevel || 0) + 1; vs.soldierSpeedMult += 0.15; }
-    },
-    {
-      id: 'sawblades', icon: '🌀', title: 'Sierras Orbitales (+2)',
-      desc: 'Añade +2 sierras giratorias orbitando tu Base y Tanques, triturando zombies al contacto.',
-      apply: (vs) => { vs.sawbladeLevel = (vs.sawbladeLevel || 0) + 1; }
-    },
-    {
-      id: 'boomerangs', icon: '🪃', title: 'Hojas Bumerán',
-      desc: 'Lanza cuchillas gigantes que atraviesan filas enteras de zombies y regresan.',
-      apply: (vs) => { vs.boomerangLevel = (vs.boomerangLevel || 0) + 1; }
-    },
-    {
-      id: 'napalm', icon: '☄️', title: 'Lluvia de Napalm',
-      desc: 'Meteoros incendiarios caen del cielo y dejan charcos de fuego en área.',
-      apply: (vs) => { vs.napalmLevel = (vs.napalmLevel || 0) + 1; }
-    },
-    {
-      id: 'field_medics', icon: '🩺', title: 'Médicos de Campaña',
-      desc: 'Soldados regeneran +3.5 HP/s y vehículos +4 HP/s pasivamente.',
-      apply: (vs) => { vs.medicAuraLevel = (vs.medicAuraLevel || 0) + 1; }
-    }
-  ];
-
-  function addTurretUpg(vs, id) {
-    if (!vs.turretUpgrades) vs.turretUpgrades = {};
-    vs.turretUpgrades[id] = (vs.turretUpgrades[id] || 0) + 1;
-  }
-
-  // 20 WILD VAMPIRE-SURVIVORS-STYLE TURRET UPGRADES (4 per turret type!)
-  const TURRET_UPGRADE_POOL = [
-    // 🔫 Metralleta (4)
-    { id: 'mg_bullet_hell',  towerType: 'mg',     icon: '🌪️', title: '[Metralleta] Lluvia de Plomo',
-      desc: 'Metralletas disparan +2 balas extra simultáneas en abanico frenético.',
-      apply: (vs) => addTurretUpg(vs, 'mg_bullet_hell') },
-    { id: 'mg_ricochet',     towerType: 'mg',     icon: '✨', title: '[Metralleta] Balas Rebotantes',
-      desc: 'Cada tiro de Metralleta rebota entre +2 enemigos cercanos con chispas doradas.',
-      apply: (vs) => addTurretUpg(vs, 'mg_ricochet') },
-    { id: 'mg_explosive',    towerType: 'mg',     icon: '💥', title: '[Metralleta] Calibre Explosivo',
-      desc: 'Cada 4º disparo de Metralleta detona en explosión AoE que arrasa grupos.',
-      apply: (vs) => addTurretUpg(vs, 'mg_explosive') },
-    { id: 'mg_overclock',    towerType: 'mg',     icon: '🔥', title: '[Metralleta] ★ Gatling Desatada',
-      desc: 'PODER FINAL: +45% cadencia y cada Metralleta lanza una nova de balas 360° cada 3.5s.',
-      apply: (vs) => addTurretUpg(vs, 'mg_overclock') },
-
-    // 🎯 Francotirador (4)
-    { id: 'sniper_pierce',   towerType: 'sniper', icon: '☄️', title: '[Franco] Railgun Perforante',
-      desc: 'Dispara un haz láser azul gigante que atraviesa a TODOS los enemigos en línea.',
-      apply: (vs) => addTurretUpg(vs, 'sniper_pierce') },
-    { id: 'sniper_shrapnel', towerType: 'sniper', icon: '🎆', title: '[Franco] Metralla Orbital',
-      desc: 'Al impactar, libera 6 esquirlas celestes que persiguen enemigos cercanos.',
-      apply: (vs) => addTurretUpg(vs, 'sniper_shrapnel') },
-    { id: 'sniper_crit',     towerType: 'sniper', icon: '💀', title: '[Franco] Disparo Ejecutor',
-      desc: '+55% daño de Francotirador y ejecuta instantáneamente enemigos con <30% HP.',
-      apply: (vs) => addTurretUpg(vs, 'sniper_crit') },
-    { id: 'sniper_orbital',  towerType: 'sniper', icon: '🛰️', title: '[Franco] ★ Rayo Orbital',
-      desc: 'PODER FINAL: Cada 3º disparo invoca un cañón orbital desde el cielo que arrasa un área.',
-      apply: (vs) => addTurretUpg(vs, 'sniper_orbital') },
-
-    // 🔥 Lanzallamas (4)
-    { id: 'flame_inferno',   towerType: 'flame',  icon: '🔥', title: '[Llamas] Infierno Contagioso',
-      desc: '+60% alcance de explosión y el fuego de zombies incendiados contagia a otros zombies.',
-      apply: (vs) => addTurretUpg(vs, 'flame_inferno') },
-    { id: 'flame_pools',     towerType: 'flame',  icon: '🌋', title: '[Llamas] Suelo de Lava',
-      desc: 'Las torretas de Llamas crean charcos de lava ardiente en el suelo.',
-      apply: (vs) => addTurretUpg(vs, 'flame_pools') },
-    { id: 'flame_fireballs', towerType: 'flame',  icon: '☄️', title: '[Llamas] Anillo de Bolas de Fuego',
-      desc: 'Cada 2.8s cada Lanzallamas dispara un anillo de 8 bolas de fuego alrededor.',
-      apply: (vs) => addTurretUpg(vs, 'flame_fireballs') },
-    { id: 'flame_supernova', towerType: 'flame',  icon: '☀️', title: '[Llamas] ★ Supernova Solar',
-      desc: 'PODER FINAL: Cada 4.5s detona una onda expansiva solar gigante que incendia toda la horda.',
-      apply: (vs) => addTurretUpg(vs, 'flame_supernova') },
-
-    // ⚡ Bobina Tesla (4)
-    { id: 'tesla_chain',     towerType: 'tesla',  icon: '⚡', title: '[Tesla] Tormenta Encadenada',
-      desc: '+4 saltos de cadena eléctrica y +50% distancia de salto entre zombies y aliens.',
-      apply: (vs) => addTurretUpg(vs, 'tesla_chain') },
-    { id: 'tesla_cryo',      towerType: 'tesla',  icon: '❄️', title: '[Tesla] Sobrecarga Criogénica',
-      desc: 'Los rayos Tesla congelan (aturden 0.6s) y frenan aún más a zombies y aliens.',
-      apply: (vs) => addTurretUpg(vs, 'tesla_cryo') },
-    { id: 'tesla_orb',       towerType: 'tesla',  icon: '🔮', title: '[Tesla] Orbes Eléctricos',
-      desc: 'Cada 3.0s libera pulsos eléctricos en área que electrocutan a toda la horda cercana.',
-      apply: (vs) => addTurretUpg(vs, 'tesla_orb') },
-    { id: 'tesla_storm',     towerType: 'tesla',  icon: '🌩️', title: '[Tesla] ★ Juicio del Trueno',
-      desc: 'PODER FINAL: Cada 3.5s caen 5 relámpagos colosales del cielo alrededor de cada Tesla.',
-      apply: (vs) => addTurretUpg(vs, 'tesla_storm') },
-
-    // 📡 Antiaéreo SAM (4)
-    { id: 'aa_salvo',        towerType: 'aa',     icon: '🚀', title: '[Antiaéreo] Salva Cuádruple SAM',
-      desc: 'Cada disparo Antiaéreo lanza +2 misiles rastreadores fucsia contra Naves Alienígenas.',
-      apply: (vs) => addTurretUpg(vs, 'aa_salvo') },
-    { id: 'aa_emp',          towerType: 'aa',     icon: '📡', title: '[Antiaéreo] Interferencia Orbital',
-      desc: '+40% daño Antiaéreo y los misiles aturden y frenan a las Naves Alienígenas.',
-      apply: (vs) => addTurretUpg(vs, 'aa_emp') },
-    { id: 'aa_flak',         towerType: 'aa',     icon: '💥', title: '[Antiaéreo] Flak de Plasma',
-      desc: 'Cada misil Antiaéreo detona en una nube de flak magenta que daña todas las naves cercanas.',
-      apply: (vs) => addTurretUpg(vs, 'aa_flak') },
-    { id: 'aa_ion_cannon',   towerType: 'aa',     icon: '🌌', title: '[Antiaéreo] ★ Cañón de Iones',
-      desc: 'PODER FINAL: Cada 4.0s dispara un colosal rayo de iones violeta que aniquila Naves en el cielo.',
-      apply: (vs) => addTurretUpg(vs, 'aa_ion_cannon') }
-  ];
+  const {
+    PAD_BUILD_COST = 25,
+    TOWER_DEFS,
+    UNIT_DEFS,
+    VEHICLE_DEFS,
+    VS_UPGRADE_POOL,
+    TURRET_UPGRADE_POOL,
+    WAVE_MODIFIERS,
+    SKILL_DEFS,
+    ENEMY_STATS
+  } = BaseDefenseData;
 
   const TIMER_BTN = { x: 312, y: 50, w: 400, h: 28 };
 
-  const WAVE_MODIFIERS = {
-    2: { id: 'fast',    label: '⚡ Oleada Rápida',  speedMult: 1.15, xpMult: 1.2,  hpMult: 1.0,  scrapMult: 1.0 },
-    3: { id: 'toxic',   label: '☣️ Marea Tóxica',   speedMult: 1.0,  xpMult: 1.0,  hpMult: 1.0,  scrapMult: 1.25 },
-    4: { id: 'armored', label: '🛡️ Asalto Blindado', speedMult: 1.0,  xpMult: 1.0,  hpMult: 1.2,  scrapMult: 1.3 },
-    5: { id: 'night',   label: '💀 Noche Cerrada',  speedMult: 1.05, xpMult: 1.15, hpMult: 1.05, scrapMult: 1.15 },
-    6: { id: 'final',   label: '👑 Asedio Final',   speedMult: 1.1,  xpMult: 1.25, hpMult: 1.1,  scrapMult: 1.25 }
-  };
-
-  const SKILL_DEFS = {
-    airstrike: { id: 'airstrike', slot: 1, cooldown: 22, label: 'Mortero' },
-    emp:       { id: 'emp',       slot: 2, cooldown: 26, label: 'Pulso PEM' },
-    flare:     { id: 'flare',     slot: 3, cooldown: 20, label: 'Bengala' }
-  };
-
   let selectedTool = 'command';
+  let padSites = [];
+  let nextPadSiteId = 1;
+  let hoverScreen = { x: CAM_CENTER_X, y: CAM_CENTER_Y };
   let currentWave = 0;
   const TOTAL_WAVES = 6;
   let waveActive = false;
   let waveModifier = null;
+  let isReverseWave = false;
   let pausedForUpgrade = false;
   let waveCountdown = 18;
   let spawnQueue = [];
@@ -402,6 +230,7 @@
   let soldiers = [];
   let vehicles = [];
   let structures = []; // Age-of-Empires critical compound buildings (housing, power, granary, depot)
+  let walls = [];      // Destructible defensive walls / canyon barricades!
   let nextUid = 1;
   let watchtowerTimer = 0;
   let engineerRepairTimer = 0;
@@ -477,9 +306,10 @@
     onWaveComplete = cbs.onWaveComplete || null;
     onBaseDestroyed = cbs.onBaseDestroyed || null;
     onLevelUp = cbs.onLevelUp || null;
-    currentWave = 0;
+    currentWave = cbs.daytimeBossAmbush ? (TOTAL_WAVES - 1) : 0;
     waveActive = false;
     waveModifier = null;
+    isReverseWave = false;
     pausedForUpgrade = false;
     waveCountdown = 18;
     spawnQueue = [];
@@ -523,6 +353,8 @@
     }
 
     if (!GameState.state.baseTowers) GameState.state.baseTowers = [];
+    if (!GameState.state.baseCustomPads) GameState.state.baseCustomPads = [];
+    padSites = [];
     for (const tw of GameState.state.baseTowers) {
       if (!Number.isFinite(tw.wear)) tw.wear = 0;
       const tMaxHp = 100 + ((tw.level || 1) - 1) * 35;
@@ -531,7 +363,7 @@
       tw.disabled = false;
       tw.shotCount = 0;
       tw.specialCd = 2.0;
-      const pad = (base.pads || []).find(p => p.id === tw.padId);
+      const pad = getAllPads().find(p => p.id === tw.padId);
       if (pad) {
         tw.x = pad.x;
         tw.y = pad.y;
@@ -543,6 +375,7 @@
     soldiers = GameState.state.baseSoldiers;
     vehicles = GameState.state.baseVehicles;
     structures = (base.structures || []).map(st => ({ ...st, hp: st.maxHp, destroyed: false, hitFlash: 0 }));
+    walls = (base.walls || []).map(wl => ({ ...wl, hp: wl.maxHp, destroyed: false, hitFlash: 0 }));
 
     const maxExistingId = Math.max(
       0,
@@ -650,28 +483,10 @@
     const scrapMult = mod ? mod.scrapMult : 1;
     const xpMult = mod ? mod.xpMult : 1;
 
-    const stats = {
-      walker:      { hp: 12,  speed: 32, dmg: 2,  reward: 2,  xp: 2 },
-      runner:      { hp: 9,   speed: 58, dmg: 2,  reward: 2,  xp: 2 },
-      crawler:     { hp: 8,   speed: 54, dmg: 2,  reward: 2,  xp: 2 },
-      spitter:     { hp: 18,  speed: 35, dmg: 4,  reward: 4,  xp: 3,  ranged: true },
-      screamer:    { hp: 26,  speed: 38, dmg: 4,  reward: 5,  xp: 4,  screamer: true },
-      riot:        { hp: 44,  speed: 27, dmg: 5,  reward: 6,  xp: 4 },
-      exploder:    { hp: 22,  speed: 42, dmg: 6,  reward: 5,  xp: 4,  explodes: true },
-      stalker:     { hp: 16,  speed: 66, dmg: 5,  reward: 5,  xp: 4 },
-      necromancer: { hp: 50,  speed: 24, dmg: 5,  reward: 9,  xp: 7,  summoner: true },
-      brute:       { hp: 95,  speed: 22, dmg: 10, reward: 11, xp: 8 },
-      juggernaut:     { hp: 180, speed: 20, dmg: 14, reward: 18, xp: 12, slammer: true },
-      boss:           { hp: 380, speed: 18, dmg: 22, reward: 36, xp: 24, slammer: true },
-      // 4 Alien Enemies: ground saboteurs + flying Alien Ships (airOnly: ONLY Soldiers & Antiaéreo SAM can hit them!)
-      alien_raider:   { hp: 20,  speed: 52, dmg: 6,  reward: 5,  xp: 4,  ranged: true, isAlien: true },
-      alien_saboteur: { hp: 28,  speed: 58, dmg: 7,  reward: 7,  xp: 5,  ranged: true, isAlien: true, hovers: true },
-      alien_tripod:   { hp: 85,  speed: 30, dmg: 14, reward: 14, xp: 12, ranged: true, isAlien: true },
-      alien_saucer:   { hp: 85,  speed: 62, dmg: 16, reward: 16, xp: 14, ranged: true, isAlien: true, hovers: true, airOnly: true, isShip: true }
-    }[type] || { hp: 12, speed: 32, dmg: 2, reward: 2, xp: 2 };
+    const stats = ENEMY_STATS[type] || ENEMY_STATS.walker;
 
     const isRescueBoss = type === 'boss' && GameState.state.day >= (GameState.RESCUE_DAY || 50);
-    const pos = customPos || (BaseMaps ? BaseMaps.pickSpawnPoint(base.id, Math.random) : { x: 12, y: 300 });
+    const pos = customPos || (BaseMaps ? BaseMaps.pickSpawnPoint(base.id, Math.random, { reverse: isReverseWave }) : { x: 12, y: 300 });
     const isSwarmFodder = type === 'walker' || type === 'runner' || type === 'crawler';
     const lateSwarmHpMult = (isSwarmFodder && currentWave >= 5) ? 0.68 : 1.0;
     const lateSwarmDmgMult = (isSwarmFodder && currentWave >= 5) ? 0.55 : 1.0;
@@ -689,6 +504,7 @@
       ranged: !!stats.ranged, explodes: !!stats.explodes,
       screamer: !!stats.screamer, summoner: !!stats.summoner, slammer: !!stats.slammer,
       isAlien: !!stats.isAlien, hovers: !!stats.hovers, airOnly: !!stats.airOnly, isShip: !!stats.isShip,
+      huntsCombat: !!stats.huntsCombat,
       isRescueBoss,
       waypoint: pos.waypoint ? { x: pos.waypoint.x, y: pos.waypoint.y } : null,
       slowTimer: 0, stunTimer: 0, hasteTimer: 0, hitFlash: 0,
@@ -754,9 +570,14 @@
     currentWave += 1;
     waveActive = true;
     waveModifier = WAVE_MODIFIERS[currentWave] || null;
+    // Reverse-direction ambush waves: guaranteed on Wave 4, and 35% chance on Wave 2 or 5!
+    isReverseWave = (currentWave === 4) || ((currentWave === 2 || currentWave === 5) && Math.random() < 0.35);
     spawnTimer = 0.2;
     buildSpawnQueue(GameState.state.day, currentWave);
     playSfx('alarm');
+    if (isReverseWave) {
+      effects.push({ type: 'text', x: 512, y: 146, text: '⚠️ ¡EMBOSCADA POR DIRECCIÓN CONTRARIA! ¡DEFIENDE LA RETAGUARDIA!', color: '#f87171', life: 2.8 });
+    }
     if (earlyBonus && waveCountdown > 2) {
       const bonus = 15;
       GameState.state.scrap += bonus;
@@ -945,9 +766,10 @@
     const selVehicles = vehicles.filter(v => v.selected);
     if (selSoldiers.length === 0 && selVehicles.length === 0) return false;
 
+    const vehBoardR = Math.max(14, 28 * (camZoom / 0.56));
     const clickedVeh = vehicles.find(v => {
       const p = worldToScreenElev(v.x, v.y);
-      return Math.hypot(p.x - sx, p.y - sy) < 28;
+      return Math.hypot(p.x - sx, p.y - sy) < vehBoardR;
     });
     if (clickedVeh && selSoldiers.length > 0 && !clickedVeh.selected) {
       for (const u of selSoldiers) {
@@ -1004,6 +826,10 @@
         st.hp = Math.min(st.maxHp, st.hp + 55);
         if (st.hp > 0) st.destroyed = false;
       }
+      for (const wl of walls) {
+        wl.hp = Math.min(wl.maxHp, wl.hp + 95);
+        if (wl.hp > 0) wl.destroyed = false;
+      }
       for (const tw of GameState.state.baseTowers) {
         tw.wear = Math.max(0, (tw.wear || 0) - 35);
         tw.maxHp = 100 + ((tw.level || 1) - 1) * 35;
@@ -1049,7 +875,13 @@
   function onMouseDown(sx, sy, button) {
     if (pausedForUpgrade) return;
     if (button === 0 && pointInRect(sx, sy, ZOOM_BTN)) {
-      toggleZoom();
+      if (sx < ZOOM_BTN.x + 26) {
+        adjustZoom(95);
+      } else if (sx > ZOOM_BTN.x + ZOOM_BTN.w - 26) {
+        adjustZoom(-95);
+      } else {
+        toggleZoom();
+      }
       playSfx('uiClick');
       suppressNextClick = true;
       return;
@@ -1068,7 +900,146 @@
     if (selectedTool === 'command' || TOWER_DEFS[selectedTool]) dragBox = { x1: sx, y1: sy, x2: sx, y2: sy };
   }
 
+  function getAllPads() {
+    const base = activeBase();
+    return [...(base.pads || []), ...(GameState.state.baseCustomPads || [])];
+  }
+
+  function canPlaceCustomPad(wx, wy) {
+    if (wx < 65 || wx > WORLD - 65 || wy < 65 || wy > WORLD - 65) {
+      return { ok: false, reason: '🚫 Fuera del perímetro' };
+    }
+    const base = activeBase();
+    for (const r of (base.impassableRects || [])) {
+      if (wx >= r.x - 32 && wx <= r.x + r.w + 32 && wy >= r.y - 32 && wy <= r.y + r.h + 32) {
+        return { ok: false, reason: '⛰️ Montaña inaccesible' };
+      }
+    }
+    for (const rv of (base.rivers || [])) {
+      if (wx >= rv.x - 16 && wx <= rv.x + rv.w + 16 && wy >= rv.y - 16 && wy <= rv.y + rv.h + 16) {
+        return { ok: false, reason: '🌊 Agua / Ácido' };
+      }
+    }
+    for (const sw of (base.swamps || [])) {
+      if (Math.hypot(wx - sw.x, wy - sw.y) < sw.r + 18) {
+        return { ok: false, reason: '🌊 Agua / Ácido' };
+      }
+    }
+    for (const hz of (base.hazards || [])) {
+      if (hz.kind === 'acid' && Math.hypot(wx - hz.x, wy - hz.y) < hz.r + 16) {
+        return { ok: false, reason: '🌊 Agua / Ácido' };
+      }
+    }
+    for (const ct of (base.conversionTiles || [])) {
+      if (wx >= ct.x - 18 && wx <= ct.x + ct.w + 18 && wy >= ct.y - 18 && wy <= ct.y + ct.h + 18) {
+        return { ok: false, reason: '🟦 Casilla de entrenamiento' };
+      }
+    }
+    for (const wl of (walls || [])) {
+      if (wx >= wl.x - 22 && wx <= wl.x + wl.w + 22 && wy >= wl.y - 22 && wy <= wl.y + wl.h + 22) {
+        return { ok: false, reason: '🏠 Muy cerca de estructura' };
+      }
+    }
+    if (Math.hypot(wx - base.baseX, wy - base.baseY) < 84) {
+      return { ok: false, reason: '🏠 Muy cerca de estructura' };
+    }
+    for (const st of structures) {
+      if (Math.hypot(wx - st.x, wy - st.y) < 64) {
+        return { ok: false, reason: '🏠 Muy cerca de estructura' };
+      }
+    }
+    for (const pad of getAllPads()) {
+      if (Math.hypot(wx - pad.x, wy - pad.y) < 68) {
+        return { ok: false, reason: '➕ Muy cerca de otra zona' };
+      }
+    }
+    for (const site of padSites) {
+      if (Math.hypot(wx - site.x, wy - site.y) < 68) {
+        return { ok: false, reason: '➕ Muy cerca de otra zona' };
+      }
+    }
+    return { ok: true, wx: Math.round(wx), wy: Math.round(wy) };
+  }
+
+  function orderCustomPadAt(wx, wy) {
+    const sp = worldToScreenElev(wx, wy);
+    const mechanics = soldiers.filter(u => u.unitType === 'mechanic');
+    if (mechanics.length === 0) {
+      effects.push({ type: 'text', x: sp.x, y: sp.y - 16, text: '⚠️ Necesitas un 🔧 Constructor en el campo', color: '#f87171', life: 1.4 });
+      return { ok: false, reason: 'no_mechanic' };
+    }
+    const check = canPlaceCustomPad(wx, wy);
+    if (!check.ok) {
+      effects.push({ type: 'text', x: sp.x, y: sp.y - 16, text: check.reason, color: '#f87171', life: 1.2 });
+      return check;
+    }
+    const mods = GameState.getRunModifiers ? GameState.getRunModifiers() : { towerCostMult: 1 };
+    const cost = Math.max(1, Math.round(PAD_BUILD_COST * (mods.towerCostMult || 1)));
+    if (GameState.state.scrap < cost) {
+      effects.push({ type: 'text', x: sp.x, y: sp.y - 16, text: `Necesitas ${cost} ⚙️ Chatarra`, color: '#f87171', life: 1.2 });
+      return { ok: false, reason: 'no_scrap', cost };
+    }
+    GameState.state.scrap -= cost;
+
+    const selMechs = mechanics.filter(u => u.selected);
+    const idleMechs = mechanics.filter(u => !u.buildSiteId);
+    const pool = selMechs.length > 0 ? selMechs : idleMechs.length > 0 ? idleMechs : mechanics;
+    const builder = pool.reduce((best, cur) =>
+      Math.hypot(cur.x - check.wx, cur.y - check.wy) < Math.hypot(best.x - check.wx, best.y - check.wy) ? cur : best
+    );
+
+    const site = {
+      id: nextPadSiteId++,
+      x: check.wx,
+      y: check.wy,
+      progress: 0,
+      buildDuration: 1.5,
+      cost,
+      assignedUnitId: builder.id
+    };
+    padSites.push(site);
+    builder.buildSiteId = site.id;
+    builder.boardTarget = null;
+    builder.targetX = site.x;
+    builder.targetY = site.y;
+    builder.activityText = 'Voy a habilitar una nueva zona de torreta 🏗️.';
+    playSfx('uiClick');
+    const ssp = worldToScreenElev(site.x, site.y);
+    effects.push({ type: 'ring', x: ssp.x, y: ssp.y, r: 8, maxR: 34, color: '#f59e0b', life: 0.4 });
+    effects.push({ type: 'text', x: ssp.x, y: ssp.y - 20, text: `🏗️ Construyendo zona (−${cost}⚙️)`, color: '#fde047', life: 1.2 });
+    return { ok: true, site };
+  }
+
+  function finalizePadSite(site) {
+    if (!GameState.state.baseCustomPads) GameState.state.baseCustomPads = [];
+    const nextId = Math.max(999, ...GameState.state.baseCustomPads.map(p => Number(p.id) || 999)) + 1;
+    const newPad = { id: nextId, x: site.x, y: site.y, isCustom: true, investedScrap: site.cost };
+    GameState.state.baseCustomPads.push(newPad);
+    for (const s of soldiers) {
+      if (s.buildSiteId === site.id) {
+        s.buildSiteId = null;
+        if (s.unitType === 'mechanic') s.activityText = '¡Zona de torreta lista! Listo para construir o reparar.';
+      }
+    }
+    playSfx('build');
+    const sp = worldToScreenElev(site.x, site.y);
+    effects.push({ type: 'ring', x: sp.x, y: sp.y, r: 8, maxR: 52, color: '#facc15', life: 0.45 });
+    effects.push({ type: 'text', x: sp.x, y: sp.y - 22, text: '🏗️ ¡Zona de Torreta Lista!', color: '#fde047', life: 1.4 });
+    return newPad;
+  }
+
+  function startPadPlacementForUnit(uid) {
+    const u = soldiers.find(s => s.id === uid && s.unitType === 'mechanic');
+    if (!u) return false;
+    soldiers.forEach(s => { s.selected = (s.id === uid); });
+    vehicles.forEach(v => { v.selected = false; });
+    selectedTool = 'pad';
+    playSfx('uiClick');
+    return true;
+  }
+
   function onMouseMove(sx, sy) {
+    hoverScreen = { x: sx, y: sy };
     if (draggingMiniMap) { panToMiniMap(sx, sy); return; }
     if (dragBox) { dragBox.x2 = sx; dragBox.y2 = sy; }
   }
@@ -1108,10 +1079,18 @@
       return;
     }
 
+    if (selectedTool === 'pad') {
+      const wPos = screenToWorldElev(sx, sy);
+      orderCustomPadAt(wPos.wx, wPos.wy);
+      return;
+    }
+
+    const zScale = camZoom / 0.56;
+    const padHitR = Math.max(12, 24 * zScale);
     if (selectedTool !== 'command') {
-      for (const pad of (base.pads || [])) {
+      for (const pad of getAllPads()) {
         const pp = worldToScreenElev(pad.x, pad.y);
-        if (Math.hypot(sx - pp.x, sy - pp.y) <= 24) {
+        if (Math.hypot(sx - pp.x, sy - pp.y) <= padHitR) {
           const existing = GameState.state.baseTowers.find(t => t.padId === pad.id);
           if (selectedTool === 'upgrade') {
             if (existing && existing.level < 3 && GameState.state.scrap >= 45) {
@@ -1151,27 +1130,32 @@
       }
     }
 
-    // Always allow selecting/commanding units if the click wasn't on a build pad!
-    const clickedVeh = vehicles.find(v => {
-      const p = worldToScreenElev(v.x, v.y);
-      return Math.hypot(p.x - sx, p.y - sy) < 28;
-    });
-    const clickedSol = soldiers.find(u => {
+    // Classic RTS Left-Click: select closest unit (soldier or vehicle), or deselect all on empty area.
+    // Right-Click handles movement & boarding orders!
+    const vehHitR = Math.max(14, 28 * zScale);
+    const solHitR = Math.max(10, 18 * zScale);
+    let pickSol = null, bestSolDist = solHitR;
+    for (const u of soldiers) {
       const p = worldToScreenElev(u.x, u.y);
-      return Math.hypot(p.x - sx, p.y - sy) < 18;
-    });
+      const d = Math.hypot(p.x - sx, p.y - sy);
+      if (d < bestSolDist) { bestSolDist = d; pickSol = u; }
+    }
+    let pickVeh = null, bestVehDist = vehHitR;
+    for (const v of vehicles) {
+      const p = worldToScreenElev(v.x, v.y);
+      const d = Math.hypot(p.x - sx, p.y - sy);
+      if (d < bestVehDist) { bestVehDist = d; pickVeh = v; }
+    }
 
-    const hasSelSoldiers = soldiers.some(u => u.selected);
-    if (clickedVeh && hasSelSoldiers && !clickedVeh.selected && clickedVeh.passengers.length < clickedVeh.capacity) {
-      issueOrderScreen(sx, sy);
+    if (pickSol || pickVeh) {
+      const chooseSol = pickSol && (!pickVeh || bestSolDist <= bestVehDist);
+      soldiers.forEach(u => { u.selected = !!(chooseSol && u === pickSol); });
+      vehicles.forEach(v => { v.selected = !!(!chooseSol && v === pickVeh); });
       return;
     }
-    if (clickedVeh || clickedSol) {
-      soldiers.forEach(u => u.selected = (u === clickedSol));
-      vehicles.forEach(v => v.selected = (v === clickedVeh));
-      return;
-    }
-    issueOrderScreen(sx, sy);
+
+    soldiers.forEach(u => { u.selected = false; });
+    vehicles.forEach(v => { v.selected = false; });
   }
 
   function fireMultiShot(x, y, primaryTarget, speed, dmg, color, isRanged, splash = 0, targetFilter = null) {
@@ -1515,8 +1499,27 @@
 
       if (u.unitType === 'mechanic') {
         const defRep = UNIT_DEFS.mechanic;
-        // Autonomous role: seek nearest worn turret, worn/damaged vehicle, or damaged building across the whole map!
-        if (u.autoMode && !u.boardTarget) {
+        // Priority 1: construct assigned (or nearest pending if autoMode) custom turret zone blueprint
+        let activeSite = u.buildSiteId ? padSites.find(s => s.id === u.buildSiteId) : null;
+        if (!activeSite && u.buildSiteId) u.buildSiteId = null;
+        if (!activeSite && u.autoMode && !u.boardTarget && padSites.length > 0) {
+          activeSite = padSites.reduce((best, cur) =>
+            Math.hypot(cur.x - u.x, cur.y - u.y) < Math.hypot(best.x - u.x, best.y - u.y) ? cur : best
+          );
+        }
+        if (activeSite && !u.boardTarget) {
+          const sDist = Math.hypot(activeSite.x - u.x, activeSite.y - u.y);
+          u.targetX = activeSite.x;
+          u.targetY = activeSite.y;
+          if (sDist <= 65) {
+            const buildMult = mods.engineerRepairMult || 1;
+            activeSite.progress += (dt / activeSite.buildDuration) * buildMult;
+            u.activityText = `Construyendo zona de torreta 🏗️ (${Math.min(99, Math.round(activeSite.progress * 100))}%).`;
+          } else {
+            u.activityText = 'En camino a habilitar nueva zona de torreta 🏗️.';
+          }
+        } else if (u.autoMode && !u.boardTarget) {
+          // Priority 2: seek nearest worn turret, worn/damaged vehicle, or damaged building across the whole map!
           let bestTarget = null, bestD = 3800, bestKind = '';
           for (const tw of GameState.state.baseTowers) {
             const twMax = tw.maxHp || 100;
@@ -1536,6 +1539,13 @@
             if (st.hp < st.maxHp) {
               const d = Math.hypot(st.x - u.x, st.y - u.y);
               if (d < bestD) { bestD = d; bestTarget = st; bestKind = st.label; }
+            }
+          }
+          for (const wl of walls) {
+            if (wl.hp < wl.maxHp) {
+              const wx = wl.x + wl.w / 2, wy = wl.y + wl.h / 2;
+              const d = Math.hypot(wx - u.x, wy - u.y);
+              if (d < bestD) { bestD = d; bestTarget = { x: wx, y: wy }; bestKind = wl.label; }
             }
           }
           if (!bestTarget && GameState.state.baseHp < GameState.state.baseMaxHp) {
@@ -1578,6 +1588,14 @@
             if (st.hp < st.maxHp && Math.hypot(st.x - u.x, st.y - u.y) <= defRep.repairRadius + 30) {
               st.hp = Math.min(st.maxHp, st.hp + defRep.repairAmount);
               if (st.hp > 0) st.destroyed = false;
+              repairedAny = true;
+            }
+          }
+          for (const wl of walls) {
+            const wx = wl.x + wl.w / 2, wy = wl.y + wl.h / 2;
+            if (wl.hp < wl.maxHp && Math.hypot(wx - u.x, wy - u.y) <= defRep.repairRadius + 75) {
+              wl.hp = Math.min(wl.maxHp, wl.hp + 40);
+              if (wl.hp > 0) wl.destroyed = false;
               repairedAny = true;
             }
           }
@@ -1636,28 +1654,65 @@
         }
       }
 
-      // Autonomous combat intercept for Tank & Ranged Soldiers when autoMode is ON
-      if (u.autoMode && !u.boardTarget && (u.unitType === 'tank_melee' || u.unitType === 'rifleman' || u.unitType === 'heavysniper' || u.unitType === 'grenadier' || u.unitType === 'pyro')) {
+      // Autonomous combat intercept & KITING (ranged soldiers keep safe distance instead of face-tanking zombies!)
+      const uDef = UNIT_DEFS[u.unitType] || {};
+      const safeDist = uDef.safeDist || 0;
+      if (safeDist > 0 && !u.boardTarget && zombies.length > 0) {
+        let threat = null, threatD = safeDist;
+        for (const z of zombies) {
+          if (z.airOnly) continue;
+          const d = Math.hypot(z.x - u.x, z.y - u.y);
+          if (d < threatD) { threatD = d; threat = z; }
+        }
+        if (threat) {
+          const awX = u.x - threat.x, awY = u.y - threat.y;
+          const awLen = Math.max(1, Math.hypot(awX, awY));
+          // Bias retreat slightly toward Base/Turrets so kiting soldiers pull zombies into defenses instead of map corners!
+          const tbX = base.baseX - u.x, tbY = base.baseY - u.y;
+          const tbLen = Math.max(1, Math.hypot(tbX, tbY));
+          const dirX = (awX / awLen) * 0.72 + (tbX / tbLen) * 0.28;
+          const dirY = (awY / awLen) * 0.72 + (tbY / tbLen) * 0.28;
+          const dirLen = Math.max(0.01, Math.hypot(dirX, dirY));
+          const kitePos = clampToPlayable(u.x + (dirX / dirLen) * 115, u.y + (dirY / dirLen) * 115, 18);
+          u.targetX = kitePos.x;
+          u.targetY = kitePos.y;
+          u.activityText = 'Manteniendo distancia segura mientras disparo 🔫.';
+        } else if (u.autoMode && (u.unitType === 'rifleman' || u.unitType === 'heavysniper' || u.unitType === 'grenadier' || u.unitType === 'pyro')) {
+          let bestEnemy = null, bestD = 1200;
+          for (const z of zombies) {
+            const d = Math.hypot(z.x - u.x, z.y - u.y);
+            const score = z.airOnly ? d * 0.55 : d;
+            if (score < bestD) { bestD = score; bestEnemy = z; }
+          }
+          if (bestEnemy) {
+            const desiredDist = Math.max(safeDist + 20, u.range * 0.85);
+            const curD = Math.hypot(bestEnemy.x - u.x, bestEnemy.y - u.y);
+            if (curD > desiredDist) {
+              const angTo = Math.atan2(bestEnemy.y - u.y, bestEnemy.x - u.x);
+              const stopPos = clampToPlayable(bestEnemy.x - Math.cos(angTo) * desiredDist, bestEnemy.y - Math.sin(angTo) * desiredDist, 18);
+              u.targetX = stopPos.x;
+              u.targetY = stopPos.y;
+            } else {
+              u.targetX = u.x;
+              u.targetY = u.y;
+            }
+            u.activityText = bestEnemy.isShip ? 'Interceptando Nave Alienígena 🛸.' : 'Cubriendo el perímetro a distancia 🔫.';
+          } else {
+            u.activityText = 'Patrullando el perímetro de la aldea.';
+          }
+        }
+      } else if (u.autoMode && !u.boardTarget && u.unitType === 'tank_melee') {
         let bestEnemy = null, bestD = 1200;
         for (const z of zombies) {
-          if (u.unitType === 'tank_melee' && z.airOnly) continue;
+          if (z.airOnly) continue;
           const d = Math.hypot(z.x - u.x, z.y - u.y);
-          // Ranged soldiers prioritize flying Alien Ships!
-          const score = (z.airOnly && u.unitType !== 'tank_melee') ? d * 0.55 : d;
-          if (score < bestD) { bestD = score; bestEnemy = z; }
+          if (d < bestD) { bestD = d; bestEnemy = z; }
         }
         if (bestEnemy) {
-          const desiredDist = u.unitType === 'tank_melee' ? 24 : Math.max(60, u.range * 0.78);
-          const curD = Math.hypot(bestEnemy.x - u.x, bestEnemy.y - u.y);
-          if (curD > desiredDist) {
-            u.targetX = bestEnemy.x;
-            u.targetY = bestEnemy.y;
-          }
-          u.activityText = bestEnemy.isShip ? 'Interceptando Nave Alienígena 🛸.'
-            : u.unitType === 'tank_melee' ? 'Bloqueando enemigos en primera línea 🛡️.'
-            : 'Cubriendo el perímetro contra enemigos 🔫.';
+          if (bestD > 26) { u.targetX = bestEnemy.x; u.targetY = bestEnemy.y; }
+          u.activityText = 'Bloqueando enemigos en primera línea 🛡️.';
         } else {
-          u.activityText = u.unitType === 'tank_melee' ? 'Listo para frenar la próxima oleada 🛡️.' : 'Patrullando el perímetro de la aldea.';
+          u.activityText = 'Listo para frenar la próxima oleada 🛡️.';
         }
       }
 
@@ -2164,8 +2219,19 @@
         const ventMult = hitUnit.onVent ? 1.15 : 1.0;
         hitUnit.hp -= (hitUnit.inTrench ? p.dmg * 0.5 : p.dmg) * platMult * ventMult;
         const sp = worldToScreenElev(p.x, p.y);
-        effects.push({ type: 'ring', x: sp.x, y: sp.y, r: 4, maxR: 16, color: '#a3e635', life: 0.2 });
+        effects.push({ type: 'ring', x: sp.x, y: sp.y, r: 4, maxR: 16, color: p.isPlasma ? '#e879f9' : '#a3e635', life: 0.2 });
         enemyProjectiles.splice(i, 1);
+        continue;
+      }
+      if (p.isPlasma) {
+        const hitTower = GameState.state.baseTowers.find(tw => !tw.disabled && (tw.hp || 0) > 0 && Math.hypot(tw.x - p.x, tw.y - p.y) < 20);
+        if (hitTower) {
+          hitTower.hp = Math.max(0, (hitTower.hp || 100) - p.dmg);
+          if (hitTower.hp <= 0) hitTower.disabled = true;
+          const sp = worldToScreenElev(hitTower.x, hitTower.y);
+          effects.push({ type: 'ring', x: sp.x, y: sp.y, r: 5, maxR: 22, color: '#e879f9', life: 0.22 });
+          enemyProjectiles.splice(i, 1);
+        }
       }
     }
 
@@ -2308,21 +2374,38 @@
       z.isClimbing = terrain.isClimbing;
 
       // DUAL-AI TARGETING:
-      // 👽 ALIENS ignore regular soldiers and race to sabotage CRITICAL INFRASTRUCTURE (Power -> Granary -> Depot -> Base)!
+      // 👽 WALKING ALIENS (alien_raider, alien_tripod) walk through canyons and actively attack SOLDIERS & TURRETS!
+      // 🛸 ALIEN SHIPS & SABOTEURS prioritize CRITICAL INFRASTRUCTURE (Power -> Granary -> Depot -> Base)!
       // 🧟 ZOMBIES hunt LIVING PEOPLE (Soldiers -> Houses -> Base)!
       let aggroTarget = null, aggroDist = z.ranged ? 165 : 105;
       let targetStruct = null;
+      let targetTower = null;
 
       if (z.isAlien) {
-        const closeTank = !z.isShip && soldiers.find(u => u.unitType === 'tank_melee' && Math.hypot(u.x - z.x, u.y - z.y) <= 75);
-        if (closeTank) {
-          aggroTarget = closeTank;
-          aggroDist = Math.hypot(closeTank.x - z.x, closeTank.y - z.y);
-        } else {
-          const priority = ['power', 'food', 'scrap', 'housing'];
-          for (const role of priority) {
-            const st = structures.find(s => !s.destroyed && s.hp > 0 && s.role === role);
-            if (st) { targetStruct = st; break; }
+        if (z.huntsCombat) {
+          // Walking combat aliens hunt nearby Soldiers AND active Turrets!
+          let bestCombatDist = 300;
+          for (const u of soldiers) {
+            const d = Math.hypot(u.x - z.x, u.y - z.y);
+            if (d < bestCombatDist) { bestCombatDist = d; aggroTarget = u; targetTower = null; aggroDist = d; }
+          }
+          for (const tw of GameState.state.baseTowers) {
+            if (tw.disabled || (tw.hp || 0) <= 0) continue;
+            const d = Math.hypot(tw.x - z.x, tw.y - z.y);
+            if (d < bestCombatDist) { bestCombatDist = d; targetTower = tw; aggroTarget = null; }
+          }
+        }
+        if (!aggroTarget && !targetTower) {
+          const closeTank = !z.isShip && soldiers.find(u => u.unitType === 'tank_melee' && Math.hypot(u.x - z.x, u.y - z.y) <= 75);
+          if (closeTank) {
+            aggroTarget = closeTank;
+            aggroDist = Math.hypot(closeTank.x - z.x, closeTank.y - z.y);
+          } else {
+            const priority = ['power', 'food', 'scrap', 'housing'];
+            for (const role of priority) {
+              const st = structures.find(s => !s.destroyed && s.hp > 0 && s.role === role);
+              if (st) { targetStruct = st; break; }
+            }
           }
         }
       } else {
@@ -2358,14 +2441,14 @@
         }
       }
 
-      const rangedVictim = aggroTarget || targetStruct;
+      const rangedVictim = aggroTarget || targetTower || targetStruct;
       const rangedDist = rangedVictim ? Math.hypot(rangedVictim.x - z.x, rangedVictim.y - z.y) : Infinity;
-      if (z.ranged && rangedVictim && rangedDist <= (z.isAlien ? 140 : 150) && z.spitCd <= 0) {
-        z.spitCd = z.isAlien ? 1.85 : 2.4;
+      if (z.ranged && rangedVictim && rangedDist <= (z.isAlien ? 185 : 150) && z.spitCd <= 0) {
+        z.spitCd = z.isAlien ? 1.65 : 2.4;
         const ang = Math.atan2(rangedVictim.y - z.y, rangedVictim.x - z.x);
         enemyProjectiles.push({
-          x: z.x, y: z.y, vx: Math.cos(ang) * 200, vy: Math.sin(ang) * 200,
-          dmg: z.dmg, life: 1.1, isPlasma: !!z.isAlien, targetStruct: targetStruct || null
+          x: z.x, y: z.y, vx: Math.cos(ang) * 230, vy: Math.sin(ang) * 230,
+          dmg: z.dmg, life: 1.15, isPlasma: !!z.isAlien, targetStruct: targetStruct || null, targetTower: targetTower || null
         });
       }
 
@@ -2375,12 +2458,12 @@
         }
       }
 
-      const goalX = aggroTarget ? aggroTarget.x : (z.waypoint && !z.hovers) ? z.waypoint.x : targetStruct ? targetStruct.x : base.baseX;
-      const goalY = aggroTarget ? aggroTarget.y : (z.waypoint && !z.hovers) ? z.waypoint.y : targetStruct ? targetStruct.y : base.baseY;
+      const goalX = aggroTarget ? aggroTarget.x : targetTower ? targetTower.x : (z.waypoint && !z.hovers) ? z.waypoint.x : targetStruct ? targetStruct.x : base.baseX;
+      const goalY = aggroTarget ? aggroTarget.y : targetTower ? targetTower.y : (z.waypoint && !z.hovers) ? z.waypoint.y : targetStruct ? targetStruct.y : base.baseY;
       const dx = goalX - z.x, dy = goalY - z.y;
       const dist = Math.hypot(dx, dy);
 
-      const stopDist = aggroTarget ? (aggroTarget.kind === 'vehicle' ? 24 : 14) : (z.waypoint && !z.hovers) ? 10 : targetStruct ? (z.isAlien ? 88 : 26) : BASE_RADIUS;
+      const stopDist = aggroTarget ? (aggroTarget.kind === 'vehicle' ? 24 : 14) : targetTower ? 72 : (z.waypoint && !z.hovers) ? 10 : targetStruct ? (z.isAlien ? 88 : 26) : BASE_RADIUS;
       if (dist <= stopDist) {
         if (aggroTarget) {
           if (z.attackCd <= 0) {
@@ -2390,6 +2473,18 @@
             const ventMult = aggroTarget.onVent ? 1.15 : 1.0;
             aggroTarget.hp -= (aggroTarget.inTrench ? z.dmg * 0.5 : z.dmg) * armorMult * platMult * ventMult;
             playSfx('hit');
+          }
+        } else if (targetTower) {
+          if (z.attackCd <= 0) {
+            z.attackCd = 0.95;
+            targetTower.hp = Math.max(0, (targetTower.hp || 100) - z.dmg);
+            playSfx('zap');
+            const zp = worldToScreenElev(z.x, z.y), tp = worldToScreenElev(targetTower.x, targetTower.y);
+            effects.push({ type: 'beam', x1: zp.x, y1: zp.y - 8, x2: tp.x, y2: tp.y - 6, color: '#e879f9', life: 0.16 });
+            if (targetTower.hp <= 0 && !targetTower.disabled) {
+              targetTower.disabled = true;
+              effects.push({ type: 'text', x: tp.x, y: tp.y - 24, text: '⚠️ ¡Torreta saboteada!', color: '#f87171', life: 1.4 });
+            }
           }
         } else if (targetStruct) {
           if (z.attackCd <= 0) {
@@ -2428,13 +2523,40 @@
         const spd = z.speed * 1.85 * terrSpd * (z.slowTimer > 0 ? 0.48 : 1) * (z.hasteTimer > 0 ? 1.35 : 1);
         let nx = z.x + ((dx / dist) * spd + (z.hovers ? 0 : terrain.flowX)) * dt;
         let ny = z.y + ((dy / dist) * spd + (z.hovers ? 0 : terrain.flowY)) * dt;
-        if (!z.hovers && BaseMaps && BaseMaps.resolveImpassable) {
-          const res = BaseMaps.resolveImpassable(base.id, nx, ny, 12);
-          nx = res.x; ny = res.y;
+        // Destructible Defensive Walls physically block ground enemies until chewed through!
+        let blockedWall = null;
+        if (!z.hovers && walls.length > 0) {
+          for (const wl of walls) {
+            if (wl.destroyed || wl.hp <= 0) continue;
+            if (nx >= wl.x - 14 && nx <= wl.x + wl.w + 14 && ny >= wl.y - 14 && ny <= wl.y + wl.h + 14) {
+              blockedWall = wl;
+              break;
+            }
+          }
         }
-        const cl = clampToPlayable(nx, ny, 8);
-        z.x = cl.x;
-        z.y = cl.y;
+        if (blockedWall) {
+          if (z.attackCd <= 0) {
+            z.attackCd = 0.85;
+            blockedWall.hp = Math.max(0, blockedWall.hp - z.dmg);
+            blockedWall.hitFlash = 0.14;
+            playSfx('hit');
+            if (blockedWall.hp <= 0 && !blockedWall.destroyed) {
+              blockedWall.destroyed = true;
+              playSfx('explode');
+              const wp = worldToScreenElev(blockedWall.x + blockedWall.w / 2, blockedWall.y + blockedWall.h / 2);
+              effects.push({ type: 'ring', x: wp.x, y: wp.y, r: 10, maxR: 72, color: '#ef4444', life: 0.45 });
+              effects.push({ type: 'text', x: wp.x, y: wp.y - 24, text: `💥 ¡${blockedWall.label} ROTA!`, color: '#fca5a5', life: 1.8 });
+            }
+          }
+        } else {
+          if (!z.hovers && BaseMaps && BaseMaps.resolveImpassable) {
+            const res = BaseMaps.resolveImpassable(base.id, nx, ny, 12);
+            nx = res.x; ny = res.y;
+          }
+          const cl = clampToPlayable(nx, ny, 8);
+          z.x = cl.x;
+          z.y = cl.y;
+        }
       }
     }
 
@@ -2455,726 +2577,45 @@
         effects.push({ type: 'text', x: 512, y: 120, text: `✅ Oleada ${currentWave}/${TOTAL_WAVES} superada! +25 ⚡ Energía`, color: '#4ade80', life: 2.2 });
       } else {
         playSfx('victory');
+        while (padSites.length > 0) {
+          finalizePadSite(padSites.shift());
+        }
         const teamXp = Math.round((45 + GameState.state.day * 12) * (nextMods.xpMult || 1));
         const leveledUp = GameState.grantTeamXp(teamXp);
         if (onWaveComplete) onWaveComplete(scrapEarned, leveledUp);
       }
     }
-  }
 
-  function drawWorldIsoRect(ctx, x, y, w, h, fill, stroke, useElev = true) {
-    const fn = useElev ? worldToScreenElev : worldToScreen;
-    const p1 = fn(x, y);
-    const p2 = fn(x + w, y);
-    const p3 = fn(x + w, y + h);
-    const p4 = fn(x, y + h);
-    ctx.beginPath();
-    ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y);
-    ctx.closePath();
-    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+    for (let i = padSites.length - 1; i >= 0; i--) {
+      if (padSites[i].progress >= 1) {
+        const done = padSites.splice(i, 1)[0];
+        finalizePadSite(done);
+      }
+    }
   }
 
   function render(ctx, w, h, t) {
-    if (!ctx) return;
-    const ArtRef = (root && root.Art) || (typeof Art !== 'undefined' ? Art : null);
-    const AssetsRef = (root && root.Assets) || (typeof Assets !== 'undefined' ? Assets : null);
+    if (!ctx || !BaseDefenseRenderer) return;
     const base = activeBase();
     const wearEff = GameState.getWearEffects ? GameState.getWearEffects(base.id) : { wear: 0 };
-
-    ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = base.id === 'industrial' ? '#131917' : base.id === 'downtown' ? '#141821' : '#142016';
-    ctx.fillRect(0, 0, w, h);
-
-    // Terrain ground grid (4000x4000 epic RTS scale, culled off-screen for 60fps!)
-    const tileStep = 200;
-    const entScale = Math.max(0.42, Math.min(1.12, camZoom * 1.65));
-    for (let gx = 0; gx < WORLD; gx += tileStep) {
-      for (let gy = 0; gy < WORLD; gy += tileStep) {
-        const cx = gx + tileStep / 2, cy = gy + tileStep / 2;
-        const sp = worldToScreenElev(cx, cy);
-        if (sp.x < -240 || sp.x > w + 240 || sp.y < -180 || sp.y > h + 180) continue;
-
-        const idx = ((gx / tileStep) + (gy / tileStep)) % 2;
-        const hash = ((gx * 73 + gy * 151) % 19);
-
-        let fill = idx === 0 ? '#2f5228' : '#284722';
-        let stroke = 'rgba(15, 32, 14, 0.24)';
-
-        if (base.id === 'mountain') {
-          // Sunlit Age-of-Mythology style desert-valley + green oasis valley floor!
-          const inNorthernCanyons = (cx + cy) < 3450;
-          if (inNorthernCanyons) {
-            fill = idx === 0 ? '#b89763' : '#ab8956';
-            if (hash === 2 || hash === 11) fill = '#c4a470';
-            stroke = 'rgba(120, 86, 44, 0.25)';
-          } else {
-            fill = idx === 0 ? '#5f7a44' : '#536d3a';
-            if (hash === 4 || hash === 13) fill = '#6e8a4e';
-            stroke = 'rgba(38, 59, 24, 0.22)';
-          }
-        } else if (base.id === 'downtown') {
-          fill = idx === 0 ? '#385233' : '#30472b';
-          if (hash === 0 || hash === 7) fill = '#425e3b';
-          stroke = 'rgba(20, 40, 20, 0.20)';
-        } else if (base.id === 'industrial') {
-          fill = idx === 0 ? '#2b2f26' : '#23271f';
-          if (hash === 3 || hash === 11) fill = '#353a2a';
-          stroke = 'rgba(132, 204, 22, 0.14)';
-        }
-
-        drawWorldIsoRect(ctx, gx, gy, tileStep, tileStep, fill, stroke, true);
-
-        if (base.id === 'mountain' && (cx + cy) >= 3450 && hash % 3 === 0) {
-          ctx.fillStyle = '#84a955';
-          ctx.fillRect(Math.round(sp.x - 4), Math.round(sp.y - 2), 3, 4);
-          ctx.fillRect(Math.round(sp.x + 1), Math.round(sp.y - 3), 2, 5);
-        } else if (base.id === 'mountain' && (cx + cy) < 3450 && hash % 4 === 0) {
-          ctx.fillStyle = '#8f6f42';
-          ctx.fillRect(Math.round(sp.x - 6), Math.round(sp.y - 1), 12, 3);
-        }
-      }
+    let hoverPreview = null;
+    if (selectedTool === 'pad') {
+      const wp = screenToWorldElev(hoverScreen.x, hoverScreen.y);
+      const chk = canPlaceCustomPad(wp.wx, wp.wy);
+      hoverPreview = { wx: wp.wx, wy: wp.wy, ok: chk.ok, reason: chk.reason || '' };
     }
-
-    // Canyon Ramps & Tactical Entry Channels
-    if (base.ramps && base.ramps.length > 0) {
-      ctx.save();
-      for (const rp of base.ramps) {
-        const s1 = worldToScreenElev(rp.x1, rp.y1);
-        const s2 = worldToScreenElev(rp.x2, rp.y2);
-        ctx.strokeStyle = 'rgba(120, 96, 68, 0.72)';
-        ctx.lineWidth = Math.max(10, 26 * camZoom);
-        ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(s1.x, s1.y); ctx.lineTo(s2.x, s2.y); ctx.stroke();
-
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([7, 7]);
-        ctx.beginPath(); ctx.moveTo(s1.x, s1.y); ctx.lineTo(s2.x, s2.y); ctx.stroke();
-        ctx.setLineDash([]);
-
-        const mx = (s1.x + s2.x) / 2, my = (s1.y + s2.y) / 2;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-        ctx.fillRect(mx - 58, my - 16, 116, 14);
-        ctx.fillStyle = '#fde047';
-        ctx.font = 'bold 9px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(rp.label || '⛰️ PASO ESTRECHO', mx, my - 6);
-      }
-      ctx.restore();
-    }
-
-    // Rivers / Oasis Lakes
-    for (const rv of (base.rivers || [])) {
-      drawWorldIsoRect(ctx, rv.x - 10, rv.y - 10, rv.w + 20, rv.h + 20, '#c8a973', '#a1824f', true);
-      drawWorldIsoRect(ctx, rv.x, rv.y, rv.w, rv.h, '#0284c7', '#38bdf8', true);
-      const rc = worldToScreenElev(rv.x + rv.w / 2, rv.y + rv.h / 2);
-      ctx.save();
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.55)';
-      ctx.lineWidth = 2;
-      const waveOff = Math.sin(t * 2.5) * 6;
-      ctx.beginPath();
-      ctx.moveTo(rc.x - 28 * camZoom + waveOff, rc.y - 4);
-      ctx.lineTo(rc.x + 18 * camZoom + waveOff, rc.y - 4);
-      ctx.moveTo(rc.x - 16 * camZoom - waveOff, rc.y + 6);
-      ctx.lineTo(rc.x + 26 * camZoom - waveOff, rc.y + 6);
-      ctx.stroke();
-      ctx.fillStyle = '#e0f2fe'; ctx.font = 'bold 9.5px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(rv.label || '💧 OASIS', rc.x, rc.y + 2);
-      ctx.restore();
-    }
-
-    // Channel Entry Markers (shows player clearly where hordes enter the canyons!)
-    for (const ch of (base.channels || [])) {
-      const sp = worldToScreenElev(ch.spawn.x, ch.spawn.y);
-      ctx.save();
-      ctx.fillStyle = 'rgba(127, 29, 29, 0.85)';
-      ctx.fillRect(sp.x - 52, sp.y - 10, 104, 16);
-      ctx.strokeStyle = '#f87171'; ctx.lineWidth = 1.2;
-      ctx.strokeRect(sp.x - 52, sp.y - 10, 104, 16);
-      ctx.fillStyle = '#fecaca'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(ch.label || '⚠️ ACCESO', sp.x, sp.y + 1);
-      ctx.restore();
-    }
-
-    // Base Courtyard
-    const cr = base.courtyardRect || { x: 210, y: 210, w: 180, h: 180 };
-    const crFill = base.id === 'industrial' ? '#333b35' : '#475569';
-    const crInner = base.id === 'industrial' ? '#272f29' : '#3b4758';
-    const crStroke = base.id === 'industrial' ? 'rgba(163, 230, 53, 0.45)' : 'rgba(250, 204, 21, 0.35)';
-    drawWorldIsoRect(ctx, cr.x, cr.y, cr.w, cr.h, crFill, '#64748b', true);
-    drawWorldIsoRect(ctx, cr.x + 8, cr.y + 8, cr.w - 16, cr.h - 16, crInner, crStroke, true);
-
-    // Highways
-    for (const hw of (base.highways || [])) {
-      drawWorldIsoRect(ctx, hw.x, hw.y - 4, hw.w, hw.h + 8, '#475569', null, true);
-      drawWorldIsoRect(ctx, hw.x, hw.y, hw.w, hw.h, '#1e293b', '#64748b', true);
-      const horizontal = hw.w >= hw.h;
-      const m1 = worldToScreenElev(horizontal ? hw.x + 8 : hw.x + hw.w / 2, horizontal ? hw.y + hw.h / 2 : hw.y + 8);
-      const m2 = worldToScreenElev(horizontal ? hw.x + hw.w - 8 : hw.x + hw.w / 2, horizontal ? hw.y + hw.h / 2 : hw.y + hw.h - 8);
-      ctx.save();
-      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2.5; ctx.setLineDash([10, 10]);
-      ctx.beginPath(); ctx.moveTo(m1.x, m1.y); ctx.lineTo(m2.x, m2.y); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = '#fde047'; ctx.font = 'bold 9.5px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(base.id === 'downtown' ? '🛣️ AVENIDA (+30% VEL)' : '🛣️ VÍA (+20% VEL)', (m1.x + m2.x) / 2, (m1.y + m2.y) / 2 - 10);
-      ctx.restore();
-    }
-
-    // Hazards (Acid pools & Toxic sewer vents)
-    for (const hz of (base.hazards || [])) {
-      const c = worldToScreenElev(hz.x, hz.y);
-      ctx.save();
-      if (hz.kind === 'acid') {
-        const pulse = 0.88 + 0.12 * Math.sin(t * 4 + hz.x);
-        ctx.fillStyle = `rgba(132, 204, 22, ${0.42 * pulse})`;
-        ctx.beginPath(); ctx.ellipse(c.x, c.y, hz.r * 0.92, hz.r * 0.46, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#bef264'; ctx.lineWidth = 2; ctx.stroke();
-        if (ArtRef && typeof ArtRef.drawProp === 'function') {
-          ArtRef.drawProp(ctx, c.x, c.y - 4, 'prop:hazard_barrel_toxic', { scale: 0.78, pulse: t * 5 });
-        }
-        ctx.fillStyle = '#ecfccb'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(hz.label || '🧪 ÁCIDO', c.x, c.y + hz.r * 0.48);
-      } else {
-        ctx.fillStyle = 'rgba(101, 163, 13, 0.32)';
-        ctx.beginPath(); ctx.ellipse(c.x, c.y, hz.r * 0.92, hz.r * 0.46, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#84cc16'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
-        ctx.fillStyle = '#d9f99d'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(hz.label || '☣️ TÓXICO', c.x, c.y + hz.r * 0.46);
-      }
-      ctx.restore();
-    }
-
-    // Forests
-    for (const f of (base.forests || [])) {
-      const c = worldToScreenElev(f.x, f.y);
-      const rx = f.r * 0.95 * camZoom, ry = f.r * 0.48 * camZoom;
-      ctx.save();
-      ctx.fillStyle = 'rgba(20, 83, 45, 0.48)';
-      ctx.beginPath(); ctx.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(34, 197, 94, 0.55)'; ctx.lineWidth = 1.6; ctx.stroke();
-      ctx.fillStyle = '#86efac'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('🌲 BOSQUE (Lento + Cobertura)', c.x, c.y + ry + 10);
-      ctx.restore();
-    }
-
-    // High Grounds
-    for (const hg of (base.highGrounds || [])) {
-      const c = worldToScreenElev(hg.x, hg.y);
-      const rx = hg.r * 0.95 * camZoom, ry = hg.r * 0.48 * camZoom;
-      ctx.save();
-      ctx.fillStyle = 'rgba(202, 138, 4, 0.34)';
-      ctx.beginPath(); ctx.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
-      if (ArtRef && typeof ArtRef.drawProp === 'function') {
-        ArtRef.drawProp(ctx, c.x, c.y - 4, 'env:hill', { scale: 0.98 * entScale, alpha: 0.92 });
-      }
-      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = '#fde047'; ctx.font = 'bold 9.5px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(hg.label, c.x, c.y + ry + 10);
-      ctx.restore();
-    }
-
-    // Trenches
-    for (const tr of (base.trenches || [])) {
-      drawWorldIsoRect(ctx, tr.x, tr.y, tr.w, tr.h, 'rgba(120, 53, 15, 0.62)', '#d97706', true);
-      const c = worldToScreenElev(tr.x + tr.w / 2, tr.y + tr.h / 2);
-      ctx.fillStyle = '#fcd34d'; ctx.font = 'bold 9.5px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(tr.label, c.x, c.y + 18);
-    }
-
-    // Conversion Grid Tiles
-    for (const ct of (base.conversionTiles || [])) {
-      drawWorldIsoRect(ctx, ct.x, ct.y, ct.w, ct.h, ct.color + '44', ct.color, true);
-      const c = worldToScreenElev(ct.x + ct.w / 2, ct.y + ct.h / 2);
-      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 8.5px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(ct.label, c.x, c.y - 2);
-      ctx.fillStyle = ct.cost === 0 ? '#4ade80' : '#fde047';
-      ctx.fillText(ct.cost === 0 ? 'GRATIS (0⚙️)' : `${ct.cost}⚙️`, c.x, c.y + 9);
-    }
-
-    if (ArtRef && typeof ArtRef.drawDecal === 'function') {
-      for (const d of groundDecals) {
-        const sp = worldToScreenElev(d.x, d.y);
-        ArtRef.drawDecal(ctx, sp.x, sp.y, d.type, Math.min(1, d.life * 2), d.scale || 1);
-      }
-    }
-
-    for (const fp of firePools) {
-      const sp = worldToScreenElev(fp.x, fp.y);
-      ctx.save();
-      const flicker = 0.85 + 0.15 * Math.sin(t * 18 + fp.x);
-      ctx.fillStyle = `rgba(249, 115, 22, ${Math.min(0.55, fp.life * 0.25) * flicker})`;
-      ctx.beginPath(); ctx.ellipse(sp.x, sp.y, fp.r * 0.9, fp.r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)'; ctx.lineWidth = 1.6; ctx.stroke();
-      ctx.restore();
-    }
-
-    for (const fl of activeFlares) {
-      const sp = worldToScreenElev(fl.x, fl.y);
-      ctx.save();
-      ctx.fillStyle = 'rgba(250, 204, 21, 0.12)';
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([5, 4]);
-      ctx.beginPath(); ctx.ellipse(sp.x, sp.y, 84, 42, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.setLineDash([]);
-      if (ArtRef && typeof ArtRef.drawProp === 'function') {
-        ArtRef.drawProp(ctx, sp.x, sp.y - 4, 'fx:flare', { scale: 0.95, pulse: t * 8 });
-      }
-      ctx.restore();
-    }
-
-    for (const tg of activeTelegraphs) {
-      const sp = worldToScreenElev(tg.x, tg.y);
-      const prog = 1 - Math.max(0, tg.timer) / tg.duration;
-      if (ArtRef && typeof ArtRef.drawTelegraph === 'function') {
-        ArtRef.drawTelegraph(ctx, sp.x, sp.y, 68, 34, prog, '#ef4444', '💥 IMPACTO');
-      }
-      if (ArtRef && typeof ArtRef.drawProp === 'function') {
-        ArtRef.drawProp(ctx, sp.x, sp.y, 'fx:flare', { scale: 0.85, pulse: t * 12 });
-      }
-    }
-
-    for (const z of zombies) {
-      if (z.slammer && z.slamTelegraph > 0 && ArtRef && typeof ArtRef.drawTelegraph === 'function') {
-        const sp = worldToScreenElev(z.x, z.y);
-        ArtRef.drawTelegraph(ctx, sp.x, sp.y, 64, 32, 1 - z.slamTelegraph / 1.2, '#ef4444', '💥 GOLPE');
-      }
-    }
-
-    // Build Pads
-    for (const pad of (base.pads || [])) {
-      const existing = GameState.state.baseTowers.find(tw => tw.padId === pad.id);
-      if (!existing) {
-        const pp = worldToScreenElev(pad.x, pad.y);
-        ctx.save();
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.ellipse(pp.x, pp.y, 16, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('+', pp.x, pp.y);
-        ctx.restore();
-      }
-    }
-
-    // XP Gems
-    for (const g of xpGems) {
-      const sp = worldToScreenElev(g.x, g.y);
-      ctx.save();
-      ctx.translate(sp.x, sp.y + Math.sin(t * 7 + g.x) * 2.5);
-      ctx.fillStyle = '#22d3ee';
-      ctx.beginPath();
-      ctx.moveTo(0, -6.5); ctx.lineTo(5.5, 0); ctx.lineTo(0, 6.5); ctx.lineTo(-5.5, 0); ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#ecfeff'; ctx.lineWidth = 1.2; ctx.stroke();
-      ctx.restore();
-    }
-
-    // Depth-sorted entities
-    const drawables = [];
-    drawables.push({
-      depth: base.baseX + base.baseY,
-      draw: () => {
-        const sp = worldToScreenElev(base.baseX, base.baseY);
-        if (ArtRef) ArtRef.drawBuilding(ctx, sp.x, sp.y - 10 * entScale, 'base', t, { scale: 1.05 * entScale });
-        const hpRatio = Math.max(0, GameState.state.baseHp / Math.max(1, GameState.state.baseMaxHp));
-        ctx.fillStyle = '#0f172a'; ctx.fillRect(sp.x - 42 * entScale, sp.y + 26 * entScale, 84 * entScale, 8);
-        ctx.fillStyle = hpRatio > 0.45 ? '#22c55e' : '#ef4444';
-        ctx.fillRect(sp.x - 40 * entScale, sp.y + 28 * entScale, 80 * entScale * hpRatio, 4);
-      }
+    BaseDefenseRenderer.render(ctx, w, h, t, {
+      WORLD, GameState, base, wearEff, camZoom,
+      allPads: getAllPads(), padSites, selectedTool, hoverPreview,
+      worldToScreen, worldToScreenElev, screenToWorld,
+      MINIMAP, ZOOM_BTN, TIMER_BTN,
+      groundDecals, firePools, activeFlares, activeTelegraphs,
+      zombies, soldiers, vehicles, structures, walls, xpGems,
+      sawOrbitAngle, boomerangs, bullets, enemyProjectiles, effects,
+      dragBox, waveActive, waveModifier, isReverseWave, currentWave, TOTAL_WAVES,
+      waveCountdown, spawnQueue,
+      totalSoldiers: getTotalSoldiers(), maxSoldiers: getMaxSoldiers(), maxVehicles: getMaxVehicles()
     });
-
-    const treeImg = AssetsRef && AssetsRef.get('env:tree');
-    for (const f of (base.forests || [])) {
-      for (const tr of f.trees) {
-        drawables.push({
-          depth: tr.x + tr.y,
-          draw: () => {
-            const sp = worldToScreenElev(tr.x, tr.y);
-            if (sp.x < -80 || sp.x > w + 80 || sp.y < -80 || sp.y > h + 80) return;
-            const sz = tr.r * 2.2 * entScale;
-            if (treeImg) ctx.drawImage(treeImg, sp.x - sz / 2, sp.y - sz * 0.72, sz, sz);
-          }
-        });
-      }
-    }
-
-    for (const tw of GameState.state.baseTowers) {
-      drawables.push({
-        depth: tw.x + tw.y,
-        draw: () => {
-          const sp = worldToScreenElev(tw.x, tw.y);
-          if (ArtRef) ArtRef.drawTower(ctx, sp.x, sp.y, tw.type, tw.level, tw.angle, t);
-          // Show turret HP bar when damaged + subtle wear bar when tw.wear > 4%
-          const twMax = tw.maxHp || 100;
-          const twHp = Number.isFinite(tw.hp) ? tw.hp : twMax;
-          if (twHp < twMax && ArtRef && ArtRef.drawFloatingBar) {
-            const hpRatio = Math.max(0, twHp / twMax);
-            const hpCol = hpRatio > 0.5 ? '#22c55e' : hpRatio > 0.25 ? '#f59e0b' : '#ef4444';
-            ArtRef.drawFloatingBar(ctx, sp.x, sp.y + 19, 30, hpRatio, hpCol, 'rgba(15,23,42,0.85)');
-          }
-          if (tw.disabled) {
-            ctx.save();
-            ctx.fillStyle = '#f87171';
-            ctx.font = 'bold 9px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText('⚠️ DAÑADA', sp.x, sp.y - 31);
-            ctx.restore();
-          }
-          const twWear = Math.max(0, Math.min(100, tw.wear || 0));
-          if (twWear > 4 && ArtRef && ArtRef.drawFloatingBar) {
-            const wCol = twWear >= 70 ? '#ef4444' : twWear >= 35 ? '#f59e0b' : '#facc15';
-            ArtRef.drawFloatingBar(ctx, sp.x, sp.y + 25, 30, twWear / 100, wCol, 'rgba(15,23,42,0.85)');
-          }
-          if (tw.engineerBoosted) {
-            ctx.save();
-            ctx.fillStyle = '#fbbf24';
-            ctx.font = 'bold 9.5px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText('🔧+18%', sp.x, sp.y - 23);
-            ctx.restore();
-          }
-        }
-      });
-    }
-
-    for (const v of vehicles) {
-      drawables.push({
-        depth: v.x + v.y,
-        draw: () => {
-          const sp = worldToScreenElev(v.x, v.y);
-          if (ArtRef) ArtRef.drawVehicle(ctx, { ...v, x: sp.x, y: sp.y }, t);
-        }
-      });
-    }
-
-    // Impassable 3D Pixel-Art Mountain Ranges (clustered AoM rocky ridges & peaks!)
-    const mTop = base.id === 'mountain' ? '#a68966' : base.id === 'industrial' ? '#4d574a' : '#738294';
-    const mLeft = base.id === 'mountain' ? '#7d6346' : base.id === 'industrial' ? '#363d33' : '#526072';
-    const mRight = base.id === 'mountain' ? '#4f3d2a' : base.id === 'industrial' ? '#20261f' : '#2d3748';
-    for (const r of (base.impassableRects || [])) {
-      if (r.isMountain) {
-        const step = 260;
-        for (let mx = r.x; mx < r.x + r.w; mx += step) {
-          for (let my = r.y; my < r.y + r.h; my += step) {
-            const bw = Math.min(step, r.x + r.w - mx);
-            const bh = Math.min(step, r.y + r.h - my);
-            const cx = mx + bw / 2;
-            const cy = my + bh / 2;
-            const peakSeed = ((mx * 37 + my * 91) % 23);
-            const peakH = (58 + peakSeed * 2.2) * camZoom;
-            drawables.push({
-              depth: cx + cy,
-              draw: () => {
-                const c = worldToScreenElev(cx, cy);
-                if (c.x < -200 || c.x > w + 200 || c.y < -160 || c.y > h + 160) return;
-                if (ArtRef && ArtRef.drawIsoBox) {
-                  ArtRef.drawIsoBox(ctx, c.x, c.y + 6 * camZoom, bw * 1.48 * camZoom, bh * 0.74 * camZoom, peakH, mTop, mLeft, mRight);
-                  if (peakSeed > 10) {
-                    ArtRef.drawIsoBox(ctx, c.x, c.y - peakH * 0.72, bw * 0.82 * camZoom, bh * 0.42 * camZoom, peakH * 0.65, '#c2a682', mTop, mLeft);
-                  }
-                }
-              }
-            });
-          }
-        }
-        // Range label at center
-        drawables.push({
-          depth: r.x + r.w + r.y + r.h,
-          draw: () => {
-            const c = worldToScreenElev(r.x + r.w / 2, r.y + r.h / 2);
-            if (c.x < -80 || c.x > w + 80 || c.y < -40 || c.y > h + 40) return;
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-            ctx.fillRect(c.x - 56, c.y - 34 * camZoom - 10, 112, 14);
-            ctx.fillStyle = '#fde68a'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
-            ctx.fillText(r.label || '⛰️ CORDILLERA', c.x, c.y - 34 * camZoom);
-          }
-        });
-      } else {
-        drawables.push({
-          depth: r.x + r.w / 2 + r.y + r.h / 2,
-          draw: () => {
-            const c = worldToScreenElev(r.x + r.w / 2, r.y + r.h / 2);
-            if (ArtRef && ArtRef.drawIsoBox) {
-              ArtRef.drawIsoBox(ctx, c.x, c.y + 8 * camZoom, r.w * 1.15 * camZoom, r.h * 0.58 * camZoom, 34 * camZoom, mTop, mLeft, mRight);
-            }
-          }
-        });
-      }
-    }
-
-    // Age-of-Empires Critical Compound Buildings (Housing, Power Plant, Granary, Depot)!
-    for (const st of structures) {
-      drawables.push({
-        depth: st.x + st.y,
-        draw: () => {
-          const sp = worldToScreenElev(st.x, st.y);
-          if (sp.x < -80 || sp.x > w + 80 || sp.y < -80 || sp.y > h + 80) return;
-          if (ArtRef) {
-            ArtRef.drawBuilding(ctx, sp.x, sp.y - 6 * entScale, st.type, t, { scale: 0.72 * entScale, locked: st.destroyed });
-          }
-          const ratio = Math.max(0, st.hp / st.maxHp);
-          ctx.fillStyle = '#0f172a'; ctx.fillRect(sp.x - 24 * entScale, sp.y + 18 * entScale, 48 * entScale, 6);
-          ctx.fillStyle = st.destroyed ? '#64748b' : ratio > 0.45 ? '#22c55e' : '#ef4444';
-          ctx.fillRect(sp.x - 23 * entScale, sp.y + 19 * entScale, 46 * entScale * ratio, 4);
-          ctx.fillStyle = st.destroyed ? '#f87171' : '#f8fafc';
-          ctx.font = 'bold 9.5px sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText(st.destroyed ? `${st.label} (CAÍDO)` : st.label, sp.x, sp.y - 26 * entScale);
-        }
-      });
-    }
-
-    for (const u of soldiers) {
-      drawables.push({
-        depth: u.x + u.y,
-        draw: () => {
-          const sp = worldToScreenElev(u.x, u.y);
-          if (ArtRef) ArtRef.drawSoldier(ctx, { ...u, x: sp.x, y: sp.y }, t);
-        }
-      });
-    }
-
-    for (const z of zombies) {
-      drawables.push({
-        depth: z.x + z.y,
-        draw: () => {
-          const sp = worldToScreenElev(z.x, z.y);
-          if (sp.x < -70 || sp.x > w + 70 || sp.y < -70 || sp.y > h + 70) return;
-          const climbBob = z.isClimbing ? Math.abs(Math.sin(t * 9 + z.x)) * 3 : 0;
-          if (z.isClimbing) {
-            ctx.fillStyle = 'rgba(217, 119, 6, 0.35)';
-            ctx.beginPath();
-            ctx.ellipse(sp.x, sp.y + 8, 9, 4, 0, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          if (ArtRef) {
-            ArtRef.drawZombie(ctx, sp.x, sp.y - climbBob, z.type, t, {
-              hp: z.hp, maxHp: z.maxHp, hitFlash: z.hitFlash, scale: (z.isRescueBoss ? 1.3 : 0.95) * entScale,
-              facing: z.x < base.baseX ? 1 : -1
-            });
-          }
-          if (z.isShip) {
-            ctx.save();
-            ctx.fillStyle = '#f0abfc';
-            ctx.font = 'bold 9px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText('🛸 NAVE (Soldados / Antiaéreo)', sp.x, sp.y - 54);
-            ctx.restore();
-          }
-          if (z.burnTimer > 0) {
-            ctx.save();
-            const fR = (10 + Math.sin(t * 22 + z.x) * 2.5) * entScale;
-            ctx.fillStyle = 'rgba(249, 115, 22, 0.36)';
-            ctx.beginPath(); ctx.arc(sp.x, sp.y - 6 * entScale, fR, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#fde047';
-            ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
-            ctx.fillText('🔥', sp.x, sp.y - 16 * entScale);
-            ctx.restore();
-          }
-          if (z.stunTimer > 0) {
-            ctx.save();
-            ctx.fillStyle = '#7dd3fc';
-            ctx.font = 'bold 11px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText('⚡ATURDIDO', sp.x, sp.y - 28);
-            ctx.restore();
-          }
-        }
-      });
-    }
-
-    drawables.sort((a, b) => a.depth - b.depth);
-    for (const d of drawables) d.draw();
-
-    const sawLvlRender = GameState.state.vs.sawbladeLevel || 0;
-    if (sawLvlRender > 0) {
-      const drawBlade = (wx, wy, rad) => {
-        const sp = worldToScreenElev(wx, wy);
-        ctx.save();
-        ctx.translate(sp.x, sp.y - 6);
-        ctx.rotate(t * 18);
-        ctx.fillStyle = '#e2e8f0';
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        for (let k = 0; k < 8; k++) {
-          const a = (k / 8) * Math.PI * 2;
-          const r2 = k % 2 === 0 ? rad : rad * 0.55;
-          if (k === 0) ctx.moveTo(Math.cos(a) * r2, Math.sin(a) * r2);
-          else ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
-        }
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.restore();
-      };
-      const bladeCount = 1 + sawLvlRender * 2;
-      for (let b = 0; b < bladeCount; b++) {
-        const ang = sawOrbitAngle + (b / bladeCount) * Math.PI * 2;
-        drawBlade(base.baseX + Math.cos(ang) * 68, base.baseY + Math.sin(ang) * 68, 10);
-      }
-      if (sawLvlRender >= 2) {
-        const anchors = [...soldiers.filter(u => u.unitType === 'tank_melee'), ...vehicles];
-        for (const a of anchors) {
-          const subCount = Math.min(4, sawLvlRender);
-          for (let b = 0; b < subCount; b++) {
-            const ang = -sawOrbitAngle * 1.3 + (b / subCount) * Math.PI * 2;
-            drawBlade(a.x + Math.cos(ang) * 34, a.y + Math.sin(ang) * 34, 8);
-          }
-        }
-      }
-    }
-
-    for (const bm of boomerangs) {
-      const sp = worldToScreenElev(bm.x, bm.y);
-      ctx.save();
-      ctx.translate(sp.x, sp.y - 8);
-      ctx.rotate(bm.spin);
-      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.arc(0, 0, 11, -0.8, 1.4); ctx.stroke();
-      ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(0, 0, 11, -0.8, 1.4); ctx.stroke();
-      ctx.restore();
-    }
-
-    for (const b of bullets) {
-      const sp = worldToScreenElev(b.x, b.y);
-      ctx.fillStyle = b.color;
-      ctx.beginPath(); ctx.arc(sp.x, sp.y - 6, b.splash ? 4.8 : 3.2, 0, Math.PI * 2); ctx.fill();
-    }
-    for (const p of enemyProjectiles) {
-      const sp = worldToScreenElev(p.x, p.y);
-      ctx.fillStyle = p.isPlasma ? '#e879f9' : '#a3e635';
-      ctx.beginPath(); ctx.arc(sp.x, sp.y - 6, p.isPlasma ? 4.8 : 4, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // Interactive Tactical Mini-Map in bottom-right corner (click/drag to pan camera!)
-    ctx.save();
-    const { x: mmX, y: mmY, w: mmW, h: mmH } = MINIMAP;
-    ctx.fillStyle = 'rgba(10, 16, 24, 0.90)';
-    ctx.fillRect(mmX, mmY, mmW, mmH);
-    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.6;
-    ctx.strokeRect(mmX, mmY, mmW, mmH);
-    const sx = mmW / WORLD, sy = mmH / WORLD;
-    // Oasis / rivers on minimap
-    ctx.fillStyle = '#0284c7';
-    for (const rv of (base.rivers || [])) ctx.fillRect(mmX + rv.x * sx, mmY + rv.y * sy, rv.w * sx, rv.h * sy);
-    // Mountain ranges on minimap
-    ctx.fillStyle = base.id === 'mountain' ? '#9c7c54' : '#64748b';
-    for (const r of (base.impassableRects || [])) ctx.fillRect(mmX + r.x * sx, mmY + r.y * sy, r.w * sx, r.h * sy);
-    // Base & AoE Critical Structures
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(mmX + base.baseX * sx - 4, mmY + base.baseY * sy - 4, 8, 8);
-    for (const st of structures) {
-      ctx.fillStyle = st.destroyed ? '#64748b' : '#fb923c';
-      ctx.fillRect(mmX + st.x * sx - 2.5, mmY + st.y * sy - 2.5, 5, 5);
-    }
-    ctx.fillStyle = '#38bdf8';
-    for (const u of soldiers) ctx.fillRect(mmX + u.x * sx - 1.5, mmY + u.y * sy - 1.5, 3, 3);
-    for (const v of vehicles) ctx.fillRect(mmX + v.x * sx - 2.5, mmY + v.y * sy - 2.5, 5, 5);
-    for (const z of zombies) {
-      if (z.isShip) {
-        ctx.fillStyle = '#f0abfc';
-        ctx.fillRect(mmX + z.x * sx - 3, mmY + z.y * sy - 3, 6, 6);
-        ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 1;
-        ctx.strokeRect(mmX + z.x * sx - 3, mmY + z.y * sy - 3, 6, 6);
-      } else {
-        ctx.fillStyle = z.isAlien ? '#e879f9' : '#4ade80';
-        ctx.fillRect(mmX + z.x * sx - 1.5, mmY + z.y * sy - 1.5, 3, 3);
-      }
-    }
-    // Current camera viewport polygon on minimap
-    const tl = screenToWorld(0, 44), tr = screenToWorld(w, 44);
-    const br = screenToWorld(w, h - 56), bl = screenToWorld(0, h - 56);
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(mmX + Math.max(0, Math.min(WORLD, tl.wx)) * sx, mmY + Math.max(0, Math.min(WORLD, tl.wy)) * sy);
-    ctx.lineTo(mmX + Math.max(0, Math.min(WORLD, tr.wx)) * sx, mmY + Math.max(0, Math.min(WORLD, tr.wy)) * sy);
-    ctx.lineTo(mmX + Math.max(0, Math.min(WORLD, br.wx)) * sx, mmY + Math.max(0, Math.min(WORLD, br.wy)) * sy);
-    ctx.lineTo(mmX + Math.max(0, Math.min(WORLD, bl.wx)) * sx, mmY + Math.max(0, Math.min(WORLD, bl.wy)) * sy);
-    ctx.closePath(); ctx.stroke();
-
-    // Clickable Zoom Toggle Button above Mini-Map
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-    ctx.fillRect(ZOOM_BTN.x, ZOOM_BTN.y, ZOOM_BTN.w, ZOOM_BTN.h);
-    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.2;
-    ctx.strokeRect(ZOOM_BTN.x, ZOOM_BTN.y, ZOOM_BTN.w, ZOOM_BTN.h);
-    ctx.fillStyle = '#e0f2fe'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const zoomLabel = camZoom <= 0.24 ? '🔍 Acercar Táctica [Z]' : '🗺️ Vista Completa [Z]';
-    ctx.fillText(`${zoomLabel} (${Math.round(camZoom * 100)}%)`, ZOOM_BTN.x + ZOOM_BTN.w / 2, ZOOM_BTN.y + ZOOM_BTN.h / 2);
-
-    ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold 8.5px sans-serif'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText('WASD/Flechas o Clic Radar | Rueda: Zoom', mmX + mmW / 2, ZOOM_BTN.y - 4);
-    ctx.restore();
-
-    for (const e of effects) {
-      ctx.save();
-      if (e.type === 'beam') {
-        ctx.strokeStyle = e.color; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.moveTo(e.x1, e.y1); ctx.lineTo(e.x2, e.y2); ctx.stroke();
-      } else if (e.type === 'ring') {
-        ctx.strokeStyle = e.color; ctx.lineWidth = 3; ctx.globalAlpha = Math.max(0, e.life * 2.5);
-        ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2); ctx.stroke();
-      } else if (e.type === 'text') {
-        ctx.fillStyle = e.color; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(e.text, e.x, e.y);
-      }
-      ctx.restore();
-    }
-
-    if (dragBox) {
-      ctx.save();
-      const bx = Math.min(dragBox.x1, dragBox.x2), by = Math.min(dragBox.y1, dragBox.y2);
-      const bw = Math.abs(dragBox.x2 - dragBox.x1), bh = Math.abs(dragBox.y2 - dragBox.y1);
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.16)'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.5;
-      ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh);
-      ctx.restore();
-    }
-
-    if (ArtRef && typeof ArtRef.drawAtmosphere === 'function') {
-      ArtRef.drawAtmosphere(ctx, w, h, t, {
-        mode: 'baseDefense',
-        intensity: waveActive ? 0.6 : 0.32,
-        night: !!(waveModifier && waveModifier.id === 'night'),
-        tint: waveModifier && waveModifier.id === 'night' ? 'rgba(12, 10, 32, 0.16)' : null
-      });
-    }
-
-    const vs = GameState.state.vs;
-    ctx.save();
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
-    ctx.fillRect(0, 0, w, 44);
-
-    ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, w, 13);
-    ctx.fillStyle = '#0ea5e9'; ctx.fillRect(0, 0, w * Math.min(1, vs.xp / vs.nextXp), 13);
-    ctx.fillStyle = '#f8fafc'; ctx.font = '900 10px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(
-      `⭐ NIVEL BASE ${vs.level} — XP ${vs.xp}/${vs.nextXp} (¡Mueve tropas/vehículos o usa 🏃 Exploradores para recoger 💎! | Mejoras: ${vs.pickedCount})`,
-      w / 2, 10
-    );
-
-    ctx.textAlign = 'left'; ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 12px sans-serif';
-    const remaining = spawnQueue.length + zombies.length;
-    const foodWarn = GameState.state.food <= 0 ? ' ⚠️ ¡SIN COMIDA (-20% CAD)!' : '';
-    const modTxt = waveModifier ? ` | ${waveModifier.label}` : '';
-    ctx.fillText(
-      `${base.icon} ${base.shortName} (Desg. ${Math.round(wearEff.wear || 0)}%) | Oleada ${Math.max(1, currentWave)}/${TOTAL_WAVES}${modTxt} | Zombies: ${remaining} | 🧑 ${getTotalSoldiers()}/${getMaxSoldiers()} | 🚙 ${vehicles.length}/${getMaxVehicles()} | 💎 ${xpGems.length}${foodWarn}`,
-      14, 33
-    );
-    ctx.restore();
-
-    if (!waveActive && currentWave < TOTAL_WAVES) {
-      ctx.save();
-      const pulse = 0.85 + 0.15 * Math.sin(t * 7);
-      ctx.fillStyle = `rgba(22, 163, 74, ${pulse})`;
-      ctx.beginPath(); ctx.roundRect(TIMER_BTN.x, TIMER_BTN.y, TIMER_BTN.w, TIMER_BTN.h, 999); ctx.fill();
-      ctx.strokeStyle = '#bbf7d0'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = '#ffffff'; ctx.font = '900 12.5px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(
-        `⏱️ OLEADA ${currentWave + 1}/${TOTAL_WAVES} EN ${Math.ceil(waveCountdown)}s — [CLIC PARA INICIAR YA +15⚙️]`,
-        TIMER_BTN.x + TIMER_BTN.w / 2, TIMER_BTN.y + TIMER_BTN.h / 2
-      );
-      ctx.restore();
-    }
   }
 
   function getSimulationSnapshot() {
@@ -3248,13 +2689,23 @@
   return {
     start, setTool, repairBaseNow, trainSoldier, buildVehicle, selectAllUnits, boardOrUnloadSelected,
     startWave, sacrificeDecoy, triggerSkill, getSkillStates,
-    setKey, adjustZoom, toggleZoom, worldToScreenElev, screenToWorldElev,
+    canPlaceCustomPad, orderCustomPadAt, getAllPads, startPadPlacementForUnit,
+    getSelectedTool: () => selectedTool,
+    getPadSitesForTest: () => padSites,
+    setKey, panByWheel, adjustZoom, toggleZoom, worldToScreenElev, screenToWorldElev,
     toggleUnitAuto, focusUnit, getUnitCardsData,
     onMouseDown, onMouseMove, onMouseUp, onClick, update, render,
     getSimulationSnapshot,
+    getCameraForTest: () => ({ camX, camY, camZoom }),
+    getSelectionForTest: () => ({
+      selectedSoldiers: soldiers.filter(u => u.selected).map(u => u.id),
+      selectedVehicles: vehicles.filter(v => v.selected).map(v => v.id)
+    }),
     spawnEnemyForTest: (type, pos) => { const e = createZombie(type, pos); zombies.push(e); return e; },
     getEnemiesForTest: () => zombies,
     getStructuresForTest: () => structures,
+    getWallsForTest: () => walls,
+    isReverseWave: () => isReverseWave,
     getTurretUpgradePool: () => TURRET_UPGRADE_POOL,
     isWaveActive: () => waveActive,
     getWavesCleared: () => (waveActive ? Math.max(0, currentWave - 1) : currentWave)

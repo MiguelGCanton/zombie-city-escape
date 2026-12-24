@@ -678,6 +678,8 @@
 
   function render(ctx, w, h, t) {
     ctx.imageSmoothingEnabled = false;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#1b3019';
     ctx.fillRect(0, 0, w, h);
 

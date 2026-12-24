@@ -311,9 +311,11 @@
     maxEnergy: 100,
     food: 20,
     scrap: 100,
-    fuel: 0,
+    fuel: 12,
     parts: 0,
     morale: 80,
+    weather: 'clear',
+    dayBossAmbushUsed: false,
     baseHp: 140,
     baseMaxHp: 140,
     savedCount: 0,
@@ -321,6 +323,7 @@
     zombiesKilled: 0,
     buildings: createBuildings(),
     baseTowers: [],
+    baseCustomPads: [],
     baseSoldiers: [],
     baseVehicles: [],
     vs: null,
@@ -431,6 +434,33 @@
     };
   }
 
+  const WEATHER_TYPES = {
+    clear: { id: 'clear', name: 'Despejado', icon: '☀️', desc: 'Buena visibilidad y clima estable.' },
+    rain:  { id: 'rain',  name: 'Lluvia',    icon: '🌧️', desc: 'Lluvia intensa sobre la ciudad.' },
+    fog:   { id: 'fog',   name: 'Niebla',    icon: '🌫️', desc: 'Niebla espesa recorriendo las calles.' },
+    storm: { id: 'storm', name: 'Tormenta',  icon: '⛈️', desc: 'Tormenta eléctrica con relámpagos.' },
+    ash:   { id: 'ash',   name: 'Ceniza',    icon: '🌋', desc: 'Lluvia de cenizas y brasas ardientes.' }
+  };
+  const WEATHER_KEYS = Object.keys(WEATHER_TYPES);
+
+  function getWeather() {
+    return WEATHER_TYPES[state.weather] || WEATHER_TYPES.clear;
+  }
+
+  function getExpeditionFuelCost(building) {
+    if (!building || building.isBase) return { cost: 0, isNear: true, dist: 0 };
+    const activeBase = state.buildings.find(b => b.isBase && b.baseId === state.currentBaseId)
+      || state.buildings.find(b => b.isBase)
+      || { x: 140, y: 150 };
+    const dist = Math.hypot(building.x - activeBase.x, building.y - activeBase.y);
+    // Nearby locations (<= 305px from current base) can always be reached on foot for 0 fuel!
+    if (dist <= 305) {
+      return { cost: 0, isNear: true, dist: Math.round(dist) };
+    }
+    const cost = Math.max(2, Math.min(7, Math.round((dist - 150) / 115)));
+    return { cost, isNear: false, dist: Math.round(dist) };
+  }
+
   function getBuildingYieldMultiplier(building) {
     if (!building) return 1;
     const dep = Math.max(0, Math.min(0.90, Number(building.depletion) || 0));
@@ -458,6 +488,7 @@
     };
     state.fieldRelicClaimed = false;
     state.relocatedToday = false;
+    state.dayBossAmbushUsed = false;
     state.nextNightModifiers = { turretRateMult: 1, xpMult: 1, zombieSpeedMult: 1 };
     state.rescued = false;
 
@@ -477,15 +508,18 @@
     const activeRelics = new Set(state.uniques.activeRelics || []);
     state.food = 20 + (activeRelics.has('field_rations_kit') ? 5 : 0);
     state.scrap = 100 + (mods.starterBonusScrap || 0);
-    state.fuel = 0;
+    state.fuel = 12;
     state.parts = 0;
     state.morale = 80;
+    state.weather = 'clear';
+    state.dayBossAmbushUsed = false;
 
     state.savedCount = 0;
     state.sacrificedCount = 0;
     state.zombiesKilled = 0;
     state.buildings = createBuildings();
     state.baseTowers = [];
+    state.baseCustomPads = [];
     state.baseSoldiers = [];
     state.baseVehicles = [];
     state.activeExpedition = null;
@@ -614,8 +648,13 @@
         : (tw.isStarter ? 0 : ((TOWER_BASE_COSTS[tw.type] || 35) + Math.max(0, (tw.level || 1) - 1) * 45));
       refundScrap += Math.round(invested * refundRate);
     }
+    for (const cp of (state.baseCustomPads || [])) {
+      const inv = Number.isFinite(cp.investedScrap) ? cp.investedScrap : 25;
+      refundScrap += Math.round(inv * refundRate);
+    }
     state.scrap += refundScrap;
     state.baseTowers = [];
+    state.baseCustomPads = [];
 
     state.currentBaseId = targetBaseId;
     state.relocatedToday = true;
@@ -872,7 +911,17 @@
     }
 
     state.relocatedToday = false;
+    state.dayBossAmbushUsed = false;
     state.nextNightModifiers = { turretRateMult: 1, xpMult: 1, zombieSpeedMult: 1 };
+
+    // Rotate dynamic weather for the new day
+    const wSeed = Math.abs((state.runSeed || 1) + state.day * 7);
+    state.weather = WEATHER_KEYS[wSeed % WEATHER_KEYS.length];
+    summary.weather = getWeather();
+
+    // Small dawn fuel scavenge/refining bonus so player can recover fuel over time
+    state.fuel += 4;
+    summary.fuelGained = 4;
 
     if (!summary.rescued && state.uniques && Array.isArray(state.uniques.eventSchedule)) {
       const due = state.uniques.eventSchedule.find(ev => !ev.resolved && ev.day <= state.day);
@@ -950,6 +999,7 @@
         })),
         vs: { ...createDefaultVS(), ...state.vs },
         baseTowers: (state.baseTowers || []).map(tw => ({ ...tw })),
+        baseCustomPads: (state.baseCustomPads || []).map(p => ({ ...p })),
         baseSoldiers: (state.baseSoldiers || []).map(serializeSoldier),
         baseVehicles: (state.baseVehicles || []).map(v => ({
           ...v,
@@ -1061,6 +1111,15 @@
 
     state.vs = { ...createDefaultVS(), ...dto.vs };
     state.baseTowers = Array.isArray(dto.baseTowers) ? dto.baseTowers.map(tw => ({ ...tw })) : [];
+    state.baseCustomPads = Array.isArray(dto.baseCustomPads)
+      ? dto.baseCustomPads.map(p => ({
+          id: Number(p.id),
+          x: Number(p.x),
+          y: Number(p.y),
+          isCustom: true,
+          investedScrap: Number.isFinite(p.investedScrap) ? p.investedScrap : 25
+        }))
+      : [];
     state.baseVehicles = Array.isArray(dto.baseVehicles)
       ? dto.baseVehicles.map(v => ({
           ...v,
@@ -1102,6 +1161,7 @@
     SECTOR_ADJACENCY,
     SPECIALTIES,
     SPECIALTY_KEYS,
+    WEATHER_TYPES,
     state,
     createDefaultVS,
     reset,
@@ -1112,6 +1172,8 @@
     syncSurvivorCount,
     getRunModifiers,
     getWearEffects,
+    getWeather,
+    getExpeditionFuelCost,
     getBuildingYieldMultiplier,
     getDamageMultiplier,
     clampStats,

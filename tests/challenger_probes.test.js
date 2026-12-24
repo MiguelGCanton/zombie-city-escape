@@ -14,6 +14,7 @@ const BaseMaps = require(path.join(JS_DIR, 'baseMaps.js'));
 const RunUniques = require(path.join(JS_DIR, 'runUniques.js'));
 const GameState = require(path.join(JS_DIR, 'state.js'));
 const BaseDefense = require(path.join(JS_DIR, 'baseDefense.js'));
+const BaseDefenseRenderer = require(path.join(JS_DIR, 'baseDefenseRenderer.js'));
 const CityMap = require(path.join(JS_DIR, 'cityMap.js'));
 
 // Local isometric projection mirror (from baseDefense.js) to probe screen<->world elevation inversion
@@ -277,16 +278,21 @@ test('Probe 2a: Day-50 night with realistic upgrades/relocation spawns Rescue Bo
     s.baseTowers = [
       { padId: 0, x: mtn.pads[0].x, y: mtn.pads[0].y, type: 'mg', level: 3, cooldown: 0, angle: 0, isStarter: true, investedScrap: 90 },
       { padId: 1, x: mtn.pads[1].x, y: mtn.pads[1].y, type: 'sniper', level: 3, cooldown: 0, angle: 0, isStarter: false, investedScrap: 145 },
+      { padId: 2, x: mtn.pads[2].x, y: mtn.pads[2].y, type: 'tesla', level: 3, cooldown: 0, angle: 0, isStarter: false, investedScrap: 165 },
+      { padId: 3, x: mtn.pads[3].x, y: mtn.pads[3].y, type: 'flame', level: 3, cooldown: 0, angle: 0, isStarter: false, investedScrap: 155 },
+      { padId: 8, x: mtn.pads[8].x, y: mtn.pads[8].y, type: 'sniper', level: 3, cooldown: 0, angle: 0, isStarter: false, investedScrap: 145 },
       { padId: 9, x: mtn.pads[9].x, y: mtn.pads[9].y, type: 'tesla', level: 3, cooldown: 0, angle: 0, isStarter: false, investedScrap: 165 },
       { padId: 10, x: mtn.pads[10].x, y: mtn.pads[10].y, type: 'flame', level: 3, cooldown: 0, angle: 0, isStarter: false, investedScrap: 155 },
-      { padId: 11, x: mtn.pads[11].x, y: mtn.pads[11].y, type: 'aa', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 95 }
+      { padId: 11, x: mtn.pads[11].x, y: mtn.pads[11].y, type: 'aa', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 95 },
+      { padId: 12, x: mtn.pads[12].x, y: mtn.pads[12].y, type: 'mg', level: 3, cooldown: 0, angle: 0, isStarter: false, investedScrap: 125 }
     ];
 
     s.baseSoldiers = [
-      { id: 1, kind: 'soldier', unitType: 'tank_melee', x: 255, y: 255, targetX: 255, targetY: 255, hp: 315, maxHp: 315, speed: 68, range: 36, rate: 0.65, dmg: 28, splash: 38, color: '#facc15', cooldown: 0, angle: 0 },
-      { id: 2, kind: 'soldier', unitType: 'heavysniper', x: 220, y: 220, targetX: 220, targetY: 220, hp: 90, maxHp: 90, speed: 64, range: 210, rate: 1.0, dmg: 50, color: '#38bdf8', cooldown: 0, angle: 0 },
-      { id: 3, kind: 'soldier', unitType: 'rifleman', x: 235, y: 210, targetX: 235, targetY: 210, hp: 108, maxHp: 108, speed: 75, range: 125, rate: 0.34, dmg: 15, color: '#fde047', cooldown: 0, angle: 0 },
-      { id: 4, kind: 'soldier', unitType: 'field_medic', x: 225, y: 235, targetX: 225, targetY: 235, hp: 120, maxHp: 120, speed: 74, range: 110, rate: 0.60, dmg: 9, color: '#34d399', cooldown: 0, angle: 0 }
+      { id: 1, kind: 'soldier', unitType: 'tank_melee', x: mtn.baseX - 55, y: mtn.baseY - 55, targetX: mtn.baseX - 55, targetY: mtn.baseY - 55, hp: 315, maxHp: 315, speed: 68, range: 36, rate: 0.65, dmg: 28, splash: 38, color: '#facc15', cooldown: 0, angle: 0 },
+      { id: 2, kind: 'soldier', unitType: 'heavysniper', x: mtn.baseX - 90, y: mtn.baseY - 90, targetX: mtn.baseX - 90, targetY: mtn.baseY - 90, hp: 90, maxHp: 90, speed: 64, range: 210, rate: 1.0, dmg: 50, color: '#38bdf8', cooldown: 0, angle: 0 },
+      { id: 3, kind: 'soldier', unitType: 'rifleman', x: mtn.baseX + 45, y: mtn.baseY - 75, targetX: mtn.baseX + 45, targetY: mtn.baseY - 75, hp: 108, maxHp: 108, speed: 75, range: 125, rate: 0.34, dmg: 15, color: '#fde047', cooldown: 0, angle: 0 },
+      { id: 4, kind: 'soldier', unitType: 'field_medic', x: mtn.baseX - 35, y: mtn.baseY + 45, targetX: mtn.baseX - 35, targetY: mtn.baseY + 45, hp: 120, maxHp: 120, speed: 74, range: 110, rate: 0.60, dmg: 9, color: '#34d399', cooldown: 0, angle: 0 },
+      { id: 5, kind: 'soldier', unitType: 'mechanic', x: mtn.baseX + 35, y: mtn.baseY + 35, targetX: mtn.baseX + 35, targetY: mtn.baseY + 35, hp: 115, maxHp: 115, speed: 72, range: 95, rate: 0.70, dmg: 8, color: '#f97316', cooldown: 0, angle: 0, autoMode: true }
     ];
 
     let completed = false;
@@ -643,10 +649,17 @@ test('Probe 5b: BaseDefense applies nextNightModifiers (crimson_moon 2x XP) and 
     GameState.state.uniques.activePerks = [];
     GameState.state.uniques.activeRelics = [];
     GameState.state.day = 5;
+    GameState.state.vs.turretUpgrades = { mg_explosive: 1, flame_inferno: 1 };
     GameState.state.baseTowers.push({ padId: 1, type: 'sniper', level: 3, cooldown: 0, angle: 0, isStarter: false, investedScrap: 145 });
     GameState.state.baseTowers.push({ padId: 11, type: 'aa', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 95 });
     GameState.state.baseTowers.push({ padId: 9, type: 'tesla', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 120 });
     GameState.state.baseTowers.push({ padId: 10, type: 'flame', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 110 });
+    GameState.state.baseTowers.push({ padId: 12, type: 'mg', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 80 });
+    GameState.state.baseTowers.push({ padId: 13, type: 'flame', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 110 });
+    GameState.state.baseTowers.push({ padId: 17, type: 'mg', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 80 });
+    GameState.state.baseTowers.push({ padId: 8, type: 'sniper', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 100 });
+    GameState.state.baseTowers.push({ padId: 2, type: 'tesla', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 120 });
+    GameState.state.baseTowers.push({ padId: 3, type: 'mg', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 80 });
     GameState.state.baseTowers[0].level = 3;
 
     let completedNormal = false;
@@ -655,6 +668,9 @@ test('Probe 5b: BaseDefense applies nextNightModifiers (crimson_moon 2x XP) and 
       onWaveComplete: () => { completedNormal = true; },
       onBaseDestroyed: () => {}
     });
+    GameState.state.scrap = 100;
+    BaseDefense.trainSoldier('mechanic');
+    BaseDefense.trainSoldier('tank_melee');
     BaseDefense.startWave();
     for (let i = 0; i < 600 * 20 && !completedNormal; i++) {
       BaseDefense.update(0.05);
@@ -670,10 +686,17 @@ test('Probe 5b: BaseDefense applies nextNightModifiers (crimson_moon 2x XP) and 
     GameState.state.uniques.activePerks = [];
     GameState.state.uniques.activeRelics = [];
     GameState.state.day = 5;
+    GameState.state.vs.turretUpgrades = { mg_explosive: 1, flame_inferno: 1 };
     GameState.state.baseTowers.push({ padId: 1, type: 'sniper', level: 3, cooldown: 0, angle: 0, isStarter: false, investedScrap: 145 });
     GameState.state.baseTowers.push({ padId: 11, type: 'aa', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 95 });
     GameState.state.baseTowers.push({ padId: 9, type: 'tesla', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 120 });
     GameState.state.baseTowers.push({ padId: 10, type: 'flame', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 110 });
+    GameState.state.baseTowers.push({ padId: 12, type: 'mg', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 80 });
+    GameState.state.baseTowers.push({ padId: 13, type: 'flame', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 110 });
+    GameState.state.baseTowers.push({ padId: 17, type: 'mg', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 80 });
+    GameState.state.baseTowers.push({ padId: 8, type: 'sniper', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 100 });
+    GameState.state.baseTowers.push({ padId: 2, type: 'tesla', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 120 });
+    GameState.state.baseTowers.push({ padId: 3, type: 'mg', level: 2, cooldown: 0, angle: 0, isStarter: false, investedScrap: 80 });
     GameState.state.baseTowers[0].level = 3;
     GameState.applyEventChoice('crimson_moon', 'hunt');
     assert.equal(GameState.state.nextNightModifiers.xpMult, 2.0);
@@ -688,6 +711,9 @@ test('Probe 5b: BaseDefense applies nextNightModifiers (crimson_moon 2x XP) and 
       },
       onBaseDestroyed: () => {}
     });
+    GameState.state.scrap = 100;
+    BaseDefense.trainSoldier('mechanic');
+    BaseDefense.trainSoldier('tank_melee');
     BaseDefense.startWave();
     for (let i = 0; i < 600 * 20 && !completedMoon; i++) {
       BaseDefense.update(0.05);
@@ -1065,4 +1091,427 @@ test('Probe 11: Turrets lose HP over time, Mechanic repairs them, and all 20 tur
   BaseDefense.spawnEnemyForTest('brute', { x: pad0.x + 120, y: pad0.y });
   BaseDefense.spawnEnemyForTest('alien_saucer', { x: pad0.x + 150, y: pad0.y });
   for (let i = 0; i < 60; i++) BaseDefense.update(0.05);
+});
+
+// ============================================================================
+// PROBE 12: Ranged Soldier Kiting Retreat & Walking Aliens Attacking Soldiers/Turrets
+// ============================================================================
+test('Probe 12: Ranged soldiers kite back from closing zombies, and walking aliens attack soldiers and turrets', () => {
+  // 1) Ranged soldier (rifleman) backs away when a zombie gets within safeDist
+  GameState.reset({ baseId: 'mountain', seed: 9500 });
+  GameState.state.scrap = 500;
+  GameState.state.baseTowers = [];
+  BaseDefense.start({ onLevelUp: () => {}, onWaveComplete: () => {}, onBaseDestroyed: () => {} });
+  assert.equal(BaseDefense.trainSoldier('rifleman'), true);
+  const rifle = GameState.state.baseSoldiers.find(u => u.unitType === 'rifleman');
+  const startX = rifle.x, startY = rifle.y;
+  BaseDefense.spawnEnemyForTest('brute', { x: startX + 50, y: startY });
+  for (let i = 0; i < 15; i++) BaseDefense.update(0.05);
+  assert.ok(rifle.x < startX - 15, `Rifleman must kite away from close zombie (${rifle.x.toFixed(1)} < ${(startX - 15).toFixed(1)})`);
+
+  // 2) Walking Alien (alien_tripod) actively damages an active turret!
+  GameState.reset({ baseId: 'mountain', seed: 9501 });
+  const pad2 = BaseMaps.getBase('mountain').pads[2];
+  GameState.state.baseTowers = [
+    { padId: pad2.id, x: pad2.x, y: pad2.y, type: 'mg', level: 1, cooldown: 99, angle: 0, hp: 100, maxHp: 100, disabled: false }
+  ];
+  BaseDefense.start({ onLevelUp: () => {}, onWaveComplete: () => {}, onBaseDestroyed: () => {} });
+  const tw = GameState.state.baseTowers[0];
+  BaseDefense.spawnEnemyForTest('alien_tripod', { x: pad2.x + 60, y: pad2.y });
+  for (let i = 0; i < 30; i++) BaseDefense.update(0.05);
+  assert.ok(tw.hp < 100, `Walking alien_tripod must damage nearby turret (${tw.hp} < 100)`);
+});
+
+// ============================================================================
+// PROBE 13: Destructible Defensive Walls & Reverse-Direction Ambush Waves
+// ============================================================================
+test('Probe 13: Defensive walls block & absorb zombie damage until breached, Mechanic repairs them, and reverse spawns come from opposite direction', () => {
+  GameState.reset({ baseId: 'mountain', seed: 9600 });
+  GameState.state.scrap = 500;
+  GameState.state.baseTowers = [];
+  BaseDefense.start({ onLevelUp: () => {}, onWaveComplete: () => {}, onBaseDestroyed: () => {} });
+
+  // 1) All 3 bases define destructible walls and reverseChannels
+  for (const id of BaseMaps.BASE_IDS) {
+    const b = BaseMaps.getBase(id);
+    assert.ok(b.walls && b.walls.length >= 4, `${id} must define defensive walls`);
+    assert.ok(b.reverseChannels && b.reverseChannels.length >= 2, `${id} must define reverseChannels`);
+  }
+
+  // 2) Reverse spawn on mountain comes from southern flank (y > 3000) instead of northern canyons (y < 1200)
+  const normPt = BaseMaps.pickSpawnPoint('mountain', () => 0.5, { reverse: false });
+  const revPt = BaseMaps.pickSpawnPoint('mountain', () => 0.5, { reverse: true });
+  assert.ok(normPt.y < 1200, `Normal mountain spawn should be north (got y=${normPt.y})`);
+  assert.ok(revPt.y > 3000, `Reverse mountain spawn should be south (got y=${revPt.y})`);
+  assert.equal(revPt.isReverse, true);
+
+  // 3) Zombie walking into an intact wall is blocked and damages the wall; Mechanic repairs it!
+  const wallC = BaseDefense.getWallsForTest().find(w => w.id === 'wall_c');
+  assert.ok(wallC && !wallC.destroyed);
+  const startWallHp = wallC.hp;
+  const br = BaseDefense.spawnEnemyForTest('brute', { x: wallC.x + wallC.w / 2, y: wallC.y - 20 });
+  for (let i = 0; i < 30; i++) BaseDefense.update(0.05);
+  assert.ok(wallC.hp < startWallHp, `Zombie hitting wall must damage it (${wallC.hp} < ${startWallHp})`);
+  assert.ok(br.y <= wallC.y + 5, `Intact wall must physically block zombie advance (y=${br.y.toFixed(1)})`);
+
+  // Mechanic repairs damaged wall
+  const dmgHp = wallC.hp;
+  br.hp = 0;
+  assert.equal(BaseDefense.trainSoldier('mechanic'), true);
+  const mech = GameState.state.baseSoldiers.find(u => u.unitType === 'mechanic');
+  mech.x = wallC.x + wallC.w / 2; mech.y = wallC.y + wallC.h + 20;
+  mech.targetX = mech.x; mech.targetY = mech.y;
+  for (let i = 0; i < 35; i++) BaseDefense.update(0.05);
+  assert.ok(wallC.hp > dmgHp, `Mechanic must repair damaged wall (${wallC.hp} > ${dmgHp})`);
+});
+
+// ============================================================================
+// PROBE 14: Fuel-based Nearby/Far Expeditions, Dynamic Weather & Daytime Boss Ambush
+// ============================================================================
+test('Probe 14: Nearby expeditions cost 0 fuel, far expeditions require fuel, weather rotates at dawn, and daytime Boss ambush starts directly on Boss wave', () => {
+  GameState.reset({ baseId: 'mountain', seed: 9700 });
+  assert.ok(GameState.state.fuel >= 10, `Should start with fuel (got ${GameState.state.fuel})`);
+
+  // 1) Nearby vs Far fuel cost from base_mountain (x:140, y:150)
+  const nearB = GameState.state.buildings.find(b => b.id === 'supermarket');
+  const farB = GameState.state.buildings.find(b => b.id === 'military');
+  assert.ok(nearB && farB);
+  const nearTrip = GameState.getExpeditionFuelCost(nearB);
+  const farTrip = GameState.getExpeditionFuelCost(farB);
+  assert.equal(nearTrip.isNear, true, `Supermarket should be near mountain base (dist=${nearTrip.dist})`);
+  assert.equal(nearTrip.cost, 0, 'Nearby expedition must cost 0 fuel');
+  assert.equal(farTrip.isNear, false, `Military base should be far from mountain base (dist=${farTrip.dist})`);
+  assert.ok(farTrip.cost >= 2, `Far expedition must cost fuel (got ${farTrip.cost})`);
+
+  // 2) Dynamic weather rotates across days & grants dawn fuel
+  const seenWeather = new Set([GameState.getWeather().id]);
+  const fuelBefore = GameState.state.fuel;
+  for (let d = 0; d < 5; d++) {
+    const sum = GameState.advanceDayNightConsumption();
+    assert.ok(sum.weather && sum.weather.id, 'Dawn summary must include weather');
+    seenWeather.add(GameState.getWeather().id);
+  }
+  assert.ok(seenWeather.size >= 3, `Weather should rotate across days (saw: ${[...seenWeather].join(',')})`);
+  assert.ok(GameState.state.fuel > fuelBefore, 'Dawn should grant fuel income');
+
+  // 3) Daytime Boss Ambush starts directly on the Boss wave
+  BaseDefense.start({
+    daytimeBossAmbush: true,
+    onLevelUp: () => {},
+    onWaveComplete: () => {},
+    onBaseDestroyed: () => {}
+  });
+  const snap = BaseDefense.getSimulationSnapshot();
+  assert.equal(snap.currentWave, 5, `Daytime boss ambush should start at Boss wave index 5 (got ${snap.currentWave})`);
+});
+
+// ============================================================================
+// PROBE 15: Camera Scroll-Pan vs Smooth Cursor-Anchored Zoom Boundaries
+// ============================================================================
+test('Probe 15: panByWheel moves camera without changing zoom, adjustZoom(0) is a no-op, and small trackpad ticks zoom smoothly within bounds', () => {
+  GameState.reset({ baseId: 'mountain', seed: 9800 });
+  BaseDefense.start({ onLevelUp: () => {}, onWaveComplete: () => {}, onBaseDestroyed: () => {} });
+
+  const c0 = BaseDefense.getCameraForTest();
+  assert.equal(c0.camZoom, 0.56, 'Default camZoom should be 0.56');
+
+  // 1) Normal wheel scroll pans camera while keeping zoom completely constant
+  BaseDefense.panByWheel(120, 80);
+  const c1 = BaseDefense.getCameraForTest();
+  assert.equal(c1.camZoom, 0.56, `panByWheel must not alter camZoom (got ${c1.camZoom})`);
+  assert.ok(c1.camX !== c0.camX || c1.camY !== c0.camY, 'panByWheel must move camera position');
+
+  // 2) Zero deltaY (horizontal scroll) must not zoom in
+  BaseDefense.adjustZoom(0);
+  assert.equal(BaseDefense.getCameraForTest().camZoom, 0.56, 'adjustZoom(0) must be a no-op');
+
+  // 3) Small trackpad ticks zoom smoothly (< 15% change over 10 ticks)
+  for (let i = 0; i < 10; i++) BaseDefense.adjustZoom(4);
+  const cSmooth = BaseDefense.getCameraForTest();
+  const relChange = Math.abs(cSmooth.camZoom - 0.56) / 0.56;
+  assert.ok(cSmooth.camZoom < 0.56 && relChange < 0.15, `10 small ticks should zoom smoothly (got ${cSmooth.camZoom}, change=${(relChange * 100).toFixed(1)}%)`);
+
+  // 4) Zoom clamps cleanly to [0.16, 0.88]
+  for (let i = 0; i < 50; i++) BaseDefense.adjustZoom(120);
+  assert.equal(BaseDefense.getCameraForTest().camZoom, 0.16, 'camZoom must clamp at min 0.16');
+  for (let i = 0; i < 50; i++) BaseDefense.adjustZoom(-120);
+  assert.equal(BaseDefense.getCameraForTest().camZoom, 0.88, 'camZoom must clamp at max 0.88');
+});
+
+// ============================================================================
+// PROBE 16: Classic RTS Controls (Left-Click Select/Deselect, Right-Click Move)
+// ============================================================================
+test('Probe 16: Left-click selects one unit, right-click moves it, and left-click on empty ground deselects all without moving', () => {
+  GameState.reset({ baseId: 'mountain', seed: 9900 });
+  BaseDefense.start({ onLevelUp: () => {}, onWaveComplete: () => {}, onBaseDestroyed: () => {} });
+
+  const u0 = GameState.state.baseSoldiers[0];
+  const u1 = GameState.state.baseSoldiers[1];
+  assert.ok(u0 && u1, 'Need at least 2 soldiers for selection test');
+
+  // Spread u0 and u1 clearly apart
+  const base = BaseMaps.getBase('mountain');
+  u0.x = base.baseX - 90; u0.y = base.baseY; u0.targetX = u0.x; u0.targetY = u0.y;
+  u1.x = base.baseX + 90; u1.y = base.baseY; u1.targetX = u1.x; u1.targetY = u1.y;
+
+  // 1) Left-click on u0 selects ONLY u0
+  const spU0 = BaseDefense.worldToScreenElev(u0.x, u0.y);
+  BaseDefense.onClick(spU0.x, spU0.y);
+  const sel1 = BaseDefense.getSelectionForTest();
+  assert.deepEqual(sel1.selectedSoldiers, [u0.id], 'Left-click on u0 must select only u0');
+
+  // 2) Right-click on empty destination moves u0 (and NOT u1)
+  const dstW = { wx: base.baseX - 90, wy: base.baseY - 120 };
+  const dstS = BaseDefense.worldToScreenElev(dstW.wx, dstW.wy);
+  BaseDefense.onMouseDown(dstS.x, dstS.y, 2);
+  assert.ok(Math.hypot(u0.targetX - dstW.wx, u0.targetY - dstW.wy) < 2, 'Right-click must command selected u0 to destination');
+  assert.equal(u1.targetY, u1.y, 'Unselected u1 must not move on right-click');
+
+  // 3) Left-click on empty ground deselects ALL without altering targets
+  const prevTargetX = u0.targetX, prevTargetY = u0.targetY;
+  const emptyS = BaseDefense.worldToScreenElev(base.baseX + 200, base.baseY + 200);
+  BaseDefense.onClick(emptyS.x, emptyS.y);
+  const sel2 = BaseDefense.getSelectionForTest();
+  assert.equal(sel2.selectedSoldiers.length, 0, 'Left-click on empty ground must deselect all soldiers');
+  assert.equal(sel2.selectedVehicles.length, 0, 'Left-click on empty ground must deselect all vehicles');
+  assert.equal(u0.targetX, prevTargetX, 'Empty left-click must not change u0 targetX');
+  assert.equal(u0.targetY, prevTargetY, 'Empty left-click must not change u0 targetY');
+
+  // 4) Subsequent right-click while nothing is selected moves nobody
+  const otherS = BaseDefense.worldToScreenElev(base.baseX - 200, base.baseY + 180);
+  BaseDefense.onMouseDown(otherS.x, otherS.y, 2);
+  assert.equal(u0.targetX, prevTargetX, 'Right-click with nothing selected must not move u0');
+  assert.equal(u0.targetY, prevTargetY, 'Right-click with nothing selected must not move u0');
+});
+
+// ============================================================================
+// PROBE 17: Enriched Geographic Biomes (Flowing Rivers & Dense Multi-Tree Forests)
+// ============================================================================
+test('Probe 17: Mountain and Downtown bases include flowing rivers with current and dense multi-tree forests affecting terrain speed', () => {
+  for (const id of ['mountain', 'downtown']) {
+    const b = BaseMaps.getBase(id);
+    assert.ok(b.rivers && b.rivers.length >= 2, `${id} must have >= 2 rivers/water features`);
+    const flowingRiver = b.rivers.find(rv => Math.abs(rv.flowX || 0) > 0 || Math.abs(rv.flowY || 0) > 0);
+    assert.ok(flowingRiver, `${id} must have at least one flowing river with non-zero current`);
+    const rProf = BaseMaps.getTerrainProfile(id, flowingRiver.x + flowingRiver.w / 2, flowingRiver.y + flowingRiver.h / 2);
+    assert.ok(rProf.speedMult < 1, `${id} river must slow entities (speedMult=${rProf.speedMult})`);
+    assert.ok(Math.abs(rProf.flowX) > 0 || Math.abs(rProf.flowY) > 0, `${id} river profile must apply current`);
+
+    assert.ok(b.forests && b.forests.length >= 3, `${id} must have >= 3 forest groves`);
+    for (const f of b.forests) {
+      assert.ok(f.trees && f.trees.length >= 10, `${id} forest grove must contain >= 10 trees (got ${f.trees ? f.trees.length : 0})`);
+    }
+    const f0 = b.forests[0];
+    const fProf = BaseMaps.getTerrainProfile(id, f0.x, f0.y);
+    assert.equal(fProf.inForest, true, `${id} forest center must report inForest=true`);
+    assert.ok(fProf.speedMult < 0.7, `${id} forest must slow entities (speedMult=${fProf.speedMult})`);
+  }
+});
+
+// ============================================================================
+// PROBE 18: Constructor-Built Custom Turret Zones (Persistence & Relocation Refund)
+// ============================================================================
+test('Probe 18: Constructors validate placement, build custom turret zones, support building turrets, persist across save/load, and refund on relocation', () => {
+  installMockLocalStorage();
+  GameState.reset({ baseId: 'mountain', seed: 9950 });
+  GameState.state.scrap = 300;
+  GameState.state.fuel = 20;
+  GameState.state.parts = 20;
+  BaseDefense.start({ onLevelUp: () => {}, onWaveComplete: () => {}, onBaseDestroyed: () => {} });
+
+  const mtn = BaseMaps.getBase('mountain');
+  const validX = mtn.baseX + 620;
+  const validY = mtn.baseY - 40;
+
+  // 1) Without a Constructor, orderCustomPadAt fails without spending scrap
+  const noMech = BaseDefense.orderCustomPadAt(validX, validY);
+  assert.equal(noMech.ok, false);
+  assert.equal(noMech.reason, 'no_mechanic');
+  assert.equal(GameState.state.scrap, 300);
+
+  // 2) Train Constructor & validate placement rejects mountain/river/fixed pad
+  assert.equal(BaseDefense.trainSoldier('mechanic'), true);
+  assert.equal(BaseDefense.canPlaceCustomPad(mtn.impassableRects[0].x + 50, mtn.impassableRects[0].y + 50).ok, false, 'Must reject mountain');
+  assert.equal(BaseDefense.canPlaceCustomPad(mtn.rivers[0].x + 50, mtn.rivers[0].y + 50).ok, false, 'Must reject river');
+  assert.equal(BaseDefense.canPlaceCustomPad(mtn.pads[0].x, mtn.pads[0].y).ok, false, 'Must reject existing fixed pad');
+  assert.equal(BaseDefense.canPlaceCustomPad(validX, validY).ok, true, 'Must accept open valley spot');
+
+  // 3) Order custom pad via blueprint & let Constructor walk over and complete it
+  const scrapBeforePad = GameState.state.scrap;
+  const placed = BaseDefense.orderCustomPadAt(validX, validY);
+  assert.equal(placed.ok, true);
+  assert.equal(GameState.state.scrap, scrapBeforePad - 25);
+  assert.equal(BaseDefense.getPadSitesForTest().length, 1);
+
+  for (let i = 0; i < 160; i++) BaseDefense.update(0.05);
+  assert.equal(BaseDefense.getPadSitesForTest().length, 0, 'Blueprint should finish construction');
+  assert.equal(GameState.state.baseCustomPads.length, 1, 'Custom pad must be added to state');
+  const cp = GameState.state.baseCustomPads[0];
+  assert.ok(cp.id >= 1000 && cp.isCustom === true);
+
+  // 4) Build a Sniper turret on the new custom pad!
+  BaseDefense.setTool('sniper');
+  const sp = BaseDefense.worldToScreenElev(cp.x, cp.y);
+  BaseDefense.onClick(sp.x, sp.y);
+  const builtTw = GameState.state.baseTowers.find(t => t.padId === cp.id);
+  assert.ok(builtTw && builtTw.type === 'sniper', 'Sniper turret must be buildable on custom pad');
+
+  // 5) Save/load preserves custom pad & turret
+  assert.equal(GameState.saveGame(), true);
+  GameState.reset({ baseId: 'downtown', seed: 111 });
+  assert.equal(GameState.loadGame(), true);
+  assert.equal(GameState.state.baseCustomPads.length, 1, 'loadGame must restore baseCustomPads');
+  assert.equal(GameState.state.baseCustomPads[0].id, cp.id);
+
+  // 6) Relocating refunds custom pad + turret investment and clears baseCustomPads
+  const scrapBeforeReloc = GameState.state.scrap;
+  const rel = GameState.relocateBase('downtown');
+  assert.equal(rel.ok, true);
+  assert.equal(GameState.state.baseCustomPads.length, 0);
+  assert.ok(GameState.state.scrap > scrapBeforeReloc, 'Relocate must refund custom pad + turret scrap');
+});
+
+// ============================================================================
+// PROBE 19: City Map Hover Tooltip Alignment & BaseDefenseRenderer textAlign Leak Guard
+// ============================================================================
+test('Probe 19: CityMap tooltip forces left-aligned text even with dirty ctx.textAlign=center, and BaseDefenseRenderer leaves ctx.textAlign=left', () => {
+  function createMockCtx() {
+    const stack = [];
+    const calls = [];
+    const roundRects = [];
+    const ctx = {
+      textAlign: 'center',
+      textBaseline: 'middle',
+      font: '12px sans-serif',
+      fillStyle: '#000',
+      strokeStyle: '#000',
+      lineWidth: 1,
+      lineCap: 'butt',
+      lineDashOffset: 0,
+      globalAlpha: 1,
+      imageSmoothingEnabled: true,
+      save() {
+        stack.push({
+          textAlign: this.textAlign,
+          textBaseline: this.textBaseline,
+          font: this.font,
+          fillStyle: this.fillStyle,
+          strokeStyle: this.strokeStyle,
+          lineWidth: this.lineWidth,
+          globalAlpha: this.globalAlpha
+        });
+      },
+      restore() {
+        const s = stack.pop();
+        if (s) Object.assign(this, s);
+      },
+      beginPath() {},
+      closePath() {},
+      moveTo() {},
+      lineTo() {},
+      arc() {},
+      ellipse() {},
+      rect() {},
+      roundRect(x, y, w, h) { roundRects.push({ x, y, w, h }); },
+      fill() {},
+      stroke() {},
+      fillRect() {},
+      strokeRect() {},
+      clip() {},
+      translate() {},
+      rotate() {},
+      scale() {},
+      setLineDash() {},
+      drawImage() {},
+      measureText(txt) { return { width: String(txt).length * 7 }; },
+      fillText(txt, x, y) {
+        calls.push({ txt: String(txt), x, y, textAlign: this.textAlign, textBaseline: this.textBaseline });
+      },
+      strokeText() {},
+      createRadialGradient() { return { addColorStop() {} }; }
+    };
+    return { ctx, calls, roundRects, getStackDepth: () => stack.length };
+  }
+
+  // 1) BaseDefenseRenderer must leave ctx.textAlign === 'left' and balanced save/restore stack
+  GameState.reset({ baseId: 'mountain', seed: 9960 });
+  const mtn = BaseMaps.getBase('mountain');
+  const bdMock = createMockCtx();
+  bdMock.ctx.textAlign = 'center';
+  const dummyFn = (x, y) => ({ x: x * 0.2, y: y * 0.2 });
+  BaseDefenseRenderer.render(bdMock.ctx, 1024, 640, 1.0, {
+    WORLD: 4000,
+    GameState,
+    base: mtn,
+    wearEff: { wear: 0 },
+    camZoom: 0.56,
+    allPads: mtn.pads,
+    padSites: [],
+    selectedTool: null,
+    hoverPreview: null,
+    worldToScreenElev: dummyFn,
+    worldToScreen: dummyFn,
+    screenToWorld: (x, y) => ({ wx: x, wy: y }),
+    MINIMAP: { x: 860, y: 470, w: 150, h: 100 },
+    ZOOM_BTN: { x: 860, y: 440, w: 150, h: 24 },
+    TIMER_BTN: { x: 350, y: 50, w: 324, h: 30 },
+    groundDecals: [],
+    firePools: [],
+    activeFlares: [],
+    activeTelegraphs: [],
+    zombies: [],
+    soldiers: [],
+    vehicles: [],
+    structures: [{ x: 2000, y: 2000, hp: 100, maxHp: 100, label: 'Centro', type: 'base', destroyed: false }],
+    walls: [{ x: 1800, y: 1800, w: 200, h: 36, hp: 0, maxHp: 300, destroyed: true, label: 'Muralla Test' }],
+    xpGems: [],
+    sawOrbitAngle: 0,
+    boomerangs: [],
+    bullets: [],
+    enemyProjectiles: [],
+    effects: [],
+    dragBox: null,
+    waveActive: false,
+    waveModifier: null,
+    isReverseWave: false,
+    currentWave: 1,
+    TOTAL_WAVES: 6,
+    waveCountdown: 10,
+    spawnQueue: [],
+    totalSoldiers: 2,
+    maxSoldiers: 12,
+    maxVehicles: 4
+  });
+  assert.equal(bdMock.getStackDepth(), 0, 'BaseDefenseRenderer save/restore must be balanced');
+  assert.equal(bdMock.ctx.textAlign, 'left', 'BaseDefenseRenderer must not leak textAlign=center');
+  assert.equal(bdMock.ctx.textBaseline, 'alphabetic', 'BaseDefenseRenderer must not leak textBaseline');
+
+  // 2) CityMap hovering radiotower with dirty ctx.textAlign='center' must draw every tooltip line left-aligned inside box
+  const radio = GameState.state.buildings.find(b => b.id === 'radiotower');
+  assert.ok(radio, 'radiotower building must exist');
+  CityMap.onMouseMove(radio.x, radio.y);
+
+  const cmMock = createMockCtx();
+  cmMock.ctx.textAlign = 'center';
+  cmMock.ctx.textBaseline = 'middle';
+  CityMap.render(cmMock.ctx, 1024, 640, 1.0);
+
+  assert.equal(cmMock.getStackDepth(), 0, 'CityMap save/restore must be balanced');
+  assert.equal(cmMock.ctx.textAlign, 'left', 'CityMap must leave textAlign=left');
+
+  const tooltipBox = cmMock.roundRects.find(r => r.w >= 300 && r.h >= 94 && r.y !== 10);
+  assert.ok(tooltipBox, 'CityMap must render hover tooltip box with width >= 300');
+  const titleCall = cmMock.calls.find(c => c.txt.includes('Torre de Radio') && c.x === tooltipBox.x + 10);
+  assert.ok(titleCall, 'Tooltip title must be drawn at tx + 10');
+
+  const tooltipLines = cmMock.calls.filter(c => c.x === tooltipBox.x + 10 && c.y >= tooltipBox.y && c.y <= tooltipBox.y + tooltipBox.h);
+  assert.ok(tooltipLines.length >= 4, `Expected >= 4 tooltip lines, got ${tooltipLines.length}`);
+  for (const line of tooltipLines) {
+    assert.equal(line.textAlign, 'left', `Tooltip line "${line.txt}" must be left-aligned`);
+    assert.equal(line.textBaseline, 'alphabetic', `Tooltip line "${line.txt}" must use alphabetic baseline`);
+    assert.ok(line.y <= tooltipBox.y + tooltipBox.h - 10, `Tooltip line "${line.txt}" must have bottom padding inside box`);
+  }
+
+  // Clear hover state so subsequent tests start clean
+  CityMap.onMouseMove(-999, -999);
 });

@@ -337,9 +337,15 @@
     const AssetsRef = (root && root.Assets) || (typeof Assets !== 'undefined' ? Assets : null);
 
     ctx.imageSmoothingEnabled = false;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#1b3019';
     ctx.fillRect(0, 0, w, h);
 
+    const tileSheet = AssetsRef && AssetsRef.get('env:terrain_tiles');
+    const propSheet = AssetsRef && AssetsRef.get('env:terrain_props');
+    const hasTiles = !!(tileSheet && tileSheet.width >= 512);
+    const hasProps = !!(propSheet && propSheet.width >= 512);
     const tw = 92, th = 46;
     for (let row = -2; row < 16; row++) {
       for (let col = -2; col < 15; col++) {
@@ -347,26 +353,40 @@
         const sy = (col + row) * (th / 2) - 40;
         if (sx < -tw || sx > w + tw || sy < -th || sy > h + th) continue;
         const hash = Math.abs(row * 31 + col * 17) % 11;
-        let shade = (row + col) % 2 === 0 ? '#2b4a24' : '#24401e';
-        if (hash === 0 || hash === 4) shade = '#33572a';
-        if (hash === 2 || hash === 7) shade = '#3b4754';
-        if (ArtRef) ArtRef.drawIsoTile(ctx, sx, sy, tw, th, shade, 'rgba(12, 24, 12, 0.22)');
+        if (hasTiles) {
+          const tileIdx = (hash === 2 || hash === 7) ? 14 : (hash === 0 || hash === 4) ? 2 : (row + col) % 2 === 0 ? 0 : 1;
+          const tsx = (tileIdx % 4) * 128;
+          const tsy = Math.floor(tileIdx / 4) * 64;
+          ctx.drawImage(tileSheet, tsx, tsy, 128, 64, sx - tw / 2 - 1, sy - th / 2 - 1, tw + 2, th + 2);
+        } else {
+          let shade = (row + col) % 2 === 0 ? '#2b4a24' : '#24401e';
+          if (hash === 0 || hash === 4) shade = '#33572a';
+          if (hash === 2 || hash === 7) shade = '#3b4754';
+          if (ArtRef) ArtRef.drawIsoTile(ctx, sx, sy, tw, th, shade, 'rgba(12, 24, 12, 0.22)');
 
-        if (hash !== 2 && hash !== 7 && hash % 2 === 0) {
-          ctx.fillStyle = '#4d7c3f';
-          ctx.fillRect(Math.round(sx - 4), Math.round(sy - 2), 3, 4);
-          ctx.fillRect(Math.round(sx + 1), Math.round(sy - 3), 3, 5);
+          if (hash !== 2 && hash !== 7 && hash % 2 === 0) {
+            ctx.fillStyle = '#4d7c3f';
+            ctx.fillRect(Math.round(sx - 4), Math.round(sy - 2), 3, 4);
+            ctx.fillRect(Math.round(sx + 1), Math.round(sy - 3), 3, 5);
+          }
         }
       }
     }
 
     const treeImg = AssetsRef && AssetsRef.get('env:tree');
     const parkTrees = [
-      [85, 255], [105, 455], [225, 255], [245, 365], [440, 175],
-      [485, 395], [645, 245], [665, 515], [885, 485], [945, 165]
+      [85, 255, 0], [105, 455, 2], [225, 255, 1], [245, 365, 2], [440, 175, 0],
+      [485, 395, 1], [645, 245, 2], [665, 515, 0], [885, 485, 1], [945, 165, 2],
+      [145, 325, 3], [515, 285, 3], [705, 145, 0], [925, 320, 1]
     ];
-    for (const [tx, ty] of parkTrees) {
-      if (treeImg) ctx.drawImage(treeImg, tx - 20, ty - 26, 40, 40);
+    for (const [tx, ty, kind] of parkTrees) {
+      if (hasProps) {
+        const px = (kind % 4) * 128;
+        const py = Math.floor(kind / 4) * 128;
+        ctx.drawImage(propSheet, px, py, 128, 128, tx - 26, ty - 42, 52, 52);
+      } else if (treeImg) {
+        ctx.drawImage(treeImg, tx - 20, ty - 26, 40, 40);
+      }
     }
 
     if (ArtRef) {
@@ -528,21 +548,30 @@
       } else {
         const bossNear = isBossNear(b);
         const effDanger = Math.min(4, b.danger + (mod && mod.key === 'horde' ? 1 : 0));
+        const trip = GameState.getExpeditionFuelCost ? GameState.getExpeditionFuelCost(b) : { cost: 0, isNear: true };
+        const noFuel = !trip.isNear && GameState.state.fuel < trip.cost;
+        const fuelLabel = trip.isNear ? '🥾0⛽' : `⛽${trip.cost}`;
         const badgeText = bossNear
           ? '☠️ ¡JEFE CERCA!'
           : b.isEscape
           ? (canEsc ? '🚁 ¡SUMINISTRO!' : '🔒 40⛽+40🔧')
+          : noFuel
+          ? `🔒 ${fuelLabel} (Lejos)`
           : dep >= 0.75
-          ? `🏚️ ⚡${b.energyCost} ${'💀'.repeat(effDanger)}`
+          ? `🏚️ ${fuelLabel} ${'💀'.repeat(effDanger)}`
           : b.isSpecial
-          ? `⭐ ⚡${b.energyCost} ${'💀'.repeat(effDanger)}`
-          : `⚡${b.energyCost} ${'💀'.repeat(effDanger)}`;
+          ? `⭐ ${fuelLabel} ${'💀'.repeat(effDanger)}`
+          : `${fuelLabel} ${'💀'.repeat(effDanger)}`;
         ctx.font = 'bold 10.5px sans-serif';
         const bw = ctx.measureText(badgeText).width + 12;
         ctx.fillStyle = bossNear
           ? 'rgba(220, 38, 38, 0.96)'
+          : noFuel
+          ? 'rgba(127, 29, 29, 0.92)'
           : b.isEscape && canEsc
           ? 'rgba(22, 163, 74, 0.95)'
+          : trip.isNear
+          ? 'rgba(14, 116, 144, 0.94)'
           : b.isSpecial
           ? 'rgba(161, 98, 7, 0.94)'
           : 'rgba(15, 23, 42, 0.88)';
@@ -657,15 +686,18 @@
     if (hoveredBuilding) {
       const b = hoveredBuilding;
       const mod = !b.isBase && !b.isEscape ? getDistrictModifier(b.id) : null;
-      const boxH = (b.isSpecial ? 104 : 88) + (mod ? 18 : 0);
-      const tx = Math.min(w - 305, Math.max(16, b.x - 145));
+      const boxW = 316;
+      const boxH = (b.isSpecial ? 112 : 94) + (mod ? 18 : 0);
+      const tx = Math.min(w - (boxW + 14), Math.max(14, Math.round(b.x - boxW / 2)));
       const ty = b.y > 300 ? b.y - (boxH + 70) : b.y + 72;
       ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = 'rgba(12, 17, 27, 0.96)';
       ctx.strokeStyle = b.isBase && b.baseId === activeBaseId ? '#4ade80' : b.isSpecial ? '#facc15' : '#38bdf8';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.roundRect(tx, ty, 295, boxH, 8);
+      ctx.roundRect(tx, ty, boxW, boxH, 8);
       ctx.fill();
       ctx.stroke();
 
@@ -709,22 +741,32 @@
           ctx.fillText(`${mod.icon} ${mod.title}: ${mod.desc}`.slice(0, 46), tx + 10, curY);
           curY += 17;
         }
-        ctx.fillStyle = b.isSpecial ? '#38bdf8' : '#fbbf24';
-        ctx.fillText(`Clic para explorar (⚡ ${b.energyCost} Energía)`, tx + 10, curY);
+        const trip = GameState.getExpeditionFuelCost ? GameState.getExpeditionFuelCost(b) : { cost: 0, isNear: true };
+        const noFuel = !trip.isNear && GameState.state.fuel < trip.cost;
+        ctx.fillStyle = noFuel ? '#f87171' : trip.isNear ? '#4ade80' : '#fbbf24';
+        ctx.fillText(
+          trip.isNear
+            ? '🥾 CERCA — Expedición a pie (0⛽ Gratis)'
+            : noFuel
+            ? `🔒 Sin combustible (Requiere ${trip.cost}⛽ — Lejos)`
+            : `⛽ Costo: ${trip.cost} Combustible (Zona Lejana)`,
+          tx + 10, curY
+        );
       }
       ctx.restore();
     }
 
     const activePreset = BaseMaps ? BaseMaps.getBase(activeBaseId) : { icon: '🏰', shortName: 'Base' };
+    const weather = GameState.getWeather ? GameState.getWeather() : { icon: '☀️', name: 'Despejado' };
     ctx.save();
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
     ctx.beginPath();
-    ctx.roundRect(14, 10, 480, 32, 8);
+    ctx.roundRect(14, 10, 520, 32, 8);
     ctx.fill();
     ctx.fillStyle = '#e2e8f0';
     ctx.font = 'bold 12px sans-serif';
-    ctx.fillText(`🗺️ DÍA ${GameState.state.day}/${GameState.RESCUE_DAY} • ${activePreset.icon} ${activePreset.shortName} — Explora o muda de base`, 24, 30);
+    ctx.fillText(`☀️ DÍA ${GameState.state.day}/${GameState.RESCUE_DAY} • ${weather.icon} ${weather.name} • ${activePreset.icon} ${activePreset.shortName} (Cerca=0⛽, Lejos=⛽)`, 24, 30);
 
     ctx.fillStyle = 'rgba(127, 29, 29, 0.92)';
     ctx.beginPath();

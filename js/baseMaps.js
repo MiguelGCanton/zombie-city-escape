@@ -99,6 +99,19 @@
         { id: 'canyon_center', spawn: { x: 695, y: 80 },  mouth: { x: 700, y: 620 },  label: '⛰️ CAÑÓN CENTRAL' },
         { id: 'canyon_east',   spawn: { x: 1120, y: 80 }, mouth: { x: 1120, y: 620 }, label: '⛰️ CAÑÓN ESTE' }
       ],
+      // Reverse-Direction Ambush Channels (rear/southern flank waves!)
+      reverseChannels: [
+        { id: 'rev_sw', spawn: { x: 460,  y: 1520 }, mouth: { x: 760,  y: 1240 }, label: '⚠️ FLANCO SUROESTE' },
+        { id: 'rev_se', spawn: { x: 1480, y: 1420 }, mouth: { x: 1220, y: 1180 }, label: '⚠️ FLANCO SURESTE' },
+        { id: 'rev_s',  spawn: { x: 1020, y: 1540 }, mouth: { x: 1020, y: 1280 }, label: '⚠️ EMBOSCADA SUR' }
+      ],
+      // Destructible Defensive Walls anchored cliff-to-cliff across canyon mouths + southern courtyard perimeter!
+      walls: [
+        { id: 'wall_w', x: 298,  y: 715,  w: 175, h: 32, maxHp: 300, label: '🧱 Muralla Oeste' },
+        { id: 'wall_c', x: 608,  y: 525,  w: 174, h: 32, maxHp: 300, label: '🧱 Muralla Central' },
+        { id: 'wall_e', x: 1018, y: 495,  w: 204, h: 32, maxHp: 300, label: '🧱 Muralla Este' },
+        { id: 'wall_s', x: 892,  y: 1232, w: 226, h: 30, maxHp: 280, label: '🧱 Muralla Sur' }
+      ],
       ramps: [
         { id: 'ramp_w', x1: 240, y1: 510, x2: 420, y2: 740, width: 70, label: '⛰️ PASO OESTE (-35% vel.)' },
         { id: 'ramp_c', x1: 695, y1: 300, x2: 700, y2: 620, width: 70, label: '⛰️ PASO CENTRAL (-35% vel.)' },
@@ -109,29 +122,50 @@
         { x: 960,  y: 720, r: 78, label: '⛰️ COLINA VIGÍA (+Alcance/+Daño)' }
       ],
       trenches: [
-        { x: 430,  y: 830, w: 96, h: 54, label: '🧱 TRINCHERA OESTE' },
-        { x: 730,  y: 660, w: 96, h: 54, label: '🧱 TRINCHERA CENTRAL' },
-        { x: 1070, y: 590, w: 96, h: 54, label: '🧱 TRINCHERA ESTE' }
+        { x: 430,  y: 845, w: 96, h: 52, label: '🧱 TRINCHERA OESTE' },
+        { x: 645,  y: 705, w: 96, h: 52, label: '🧱 TRINCHERA CENTRAL' },
+        { x: 1075, y: 675, w: 96, h: 52, label: '🧱 TRINCHERA ESTE' }
       ],
       forests: [
         {
-          x: 560, y: 1040, r: 105,
+          x: 560, y: 1040, r: 115,
           trees: [
-            { x: 510, y: 1005, r: 22 }, { x: 565, y: 985, r: 26 }, { x: 615, y: 1025, r: 23 },
-            { x: 530, y: 1075, r: 24 }, { x: 590, y: 1090, r: 22 }
+            { x: 485, y: 985,  r: 22, kind: 'pine' }, { x: 535, y: 965,  r: 24, kind: 'oak' },
+            { x: 590, y: 970,  r: 26, kind: 'pine' }, { x: 640, y: 1005, r: 22, kind: 'oak' },
+            { x: 470, y: 1040, r: 21, kind: 'bush' }, { x: 515, y: 1020, r: 25, kind: 'pine' },
+            { x: 565, y: 1015, r: 27, kind: 'oak'  }, { x: 615, y: 1045, r: 24, kind: 'pine' },
+            { x: 495, y: 1085, r: 23, kind: 'pine' }, { x: 545, y: 1075, r: 25, kind: 'oak' },
+            { x: 595, y: 1095, r: 22, kind: 'pine' }, { x: 645, y: 1075, r: 19, kind: 'bush' },
+            { x: 530, y: 1120, r: 20, kind: 'bush' }, { x: 580, y: 1125, r: 22, kind: 'pine' }
           ]
         },
         {
-          x: 1320, y: 960, r: 100,
+          x: 1320, y: 960, r: 110,
           trees: [
-            { x: 1280, y: 930, r: 23 }, { x: 1335, y: 915, r: 25 }, { x: 1375, y: 960, r: 22 },
-            { x: 1310, y: 998, r: 24 }
+            { x: 1255, y: 910,  r: 23, kind: 'pine' }, { x: 1305, y: 895,  r: 26, kind: 'oak' },
+            { x: 1360, y: 905,  r: 24, kind: 'pine' }, { x: 1405, y: 940,  r: 22, kind: 'oak' },
+            { x: 1245, y: 960,  r: 20, kind: 'bush' }, { x: 1295, y: 945,  r: 25, kind: 'pine' },
+            { x: 1345, y: 950,  r: 26, kind: 'oak'  }, { x: 1390, y: 985,  r: 23, kind: 'pine' },
+            { x: 1275, y: 1005, r: 22, kind: 'pine' }, { x: 1325, y: 1000, r: 24, kind: 'oak' },
+            { x: 1370, y: 1020, r: 20, kind: 'bush' }, { x: 1315, y: 1042, r: 21, kind: 'pine' }
+          ]
+        },
+        {
+          x: 330, y: 1180, r: 95,
+          trees: [
+            { x: 270, y: 1135, r: 22, kind: 'pine' }, { x: 320, y: 1120, r: 25, kind: 'oak' },
+            { x: 375, y: 1135, r: 23, kind: 'pine' }, { x: 265, y: 1180, r: 20, kind: 'bush' },
+            { x: 310, y: 1170, r: 24, kind: 'pine' }, { x: 360, y: 1175, r: 26, kind: 'oak' },
+            { x: 400, y: 1190, r: 21, kind: 'pine' }, { x: 290, y: 1215, r: 22, kind: 'oak' },
+            { x: 340, y: 1220, r: 23, kind: 'pine' }, { x: 385, y: 1228, r: 19, kind: 'bush' },
+            { x: 315, y: 1245, r: 21, kind: 'pine' }
           ]
         }
       ],
-      // Beautiful Southern Oasis Lake (like #7 / #1 in the Age of Mythology reference!)
+      // Flowing Mountain River feeding into the Southern Oasis Lake!
       rivers: [
-        { x: 860, y: 1330, w: 260, h: 120, flowX: 0, flowY: 0, label: '💧 OASIS DEL VALLE' }
+        { x: 180, y: 1330, w: 690, h: 115, flowX: 28, flowY: 4, label: '🌊 RÍO DEL VALLE (Corriente)' },
+        { x: 855, y: 1320, w: 285, h: 130, flowX: 12, flowY: 0, label: '💧 OASIS DEL VALLE' }
       ],
       highways: [],
       swamps: [],
@@ -220,6 +254,16 @@
         { id: 'ch_w', spawn: { x: 60,   y: 800 },  mouth: { x: 460,  y: 800 } },
         { id: 'ch_e', spawn: { x: 1540, y: 800 },  mouth: { x: 1140, y: 800 } }
       ],
+      reverseChannels: [
+        { id: 'dt_rev_s', spawn: { x: 800,  y: 1540 }, mouth: { x: 800,  y: 1120 }, label: '⚠️ ASALTO SUR' },
+        { id: 'dt_rev_e', spawn: { x: 1540, y: 800 },  mouth: { x: 1120, y: 800 },  label: '⚠️ ASALTO ESTE' }
+      ],
+      walls: [
+        { id: 'dt_wall_n', x: 735,  y: 560,  w: 130, h: 34, maxHp: 260, label: '🧱 Barricada Norte' },
+        { id: 'dt_wall_s', x: 735,  y: 1005, w: 130, h: 34, maxHp: 260, label: '🧱 Barricada Sur' },
+        { id: 'dt_wall_w', x: 560,  y: 735,  w: 34,  h: 130, maxHp: 260, label: '🧱 Barricada Oeste' },
+        { id: 'dt_wall_e', x: 1005, y: 735,  w: 34,  h: 130, maxHp: 260, label: '🧱 Barricada Este' }
+      ],
       ramps: [],
       highGrounds: [
         { x: 620, y: 510, r: 72, label: '⛰️ LOMA NORTE' },
@@ -231,13 +275,43 @@
       ],
       forests: [
         {
-          x: 420, y: 1120, r: 95,
+          x: 420, y: 1120, r: 105,
           trees: [
-            { x: 380, y: 1090, r: 22 }, { x: 435, y: 1080, r: 24 }, { x: 465, y: 1140, r: 22 }
+            { x: 350, y: 1070, r: 22, kind: 'oak'  }, { x: 405, y: 1055, r: 25, kind: 'pine' },
+            { x: 460, y: 1070, r: 23, kind: 'oak'  }, { x: 500, y: 1105, r: 21, kind: 'bush' },
+            { x: 345, y: 1120, r: 24, kind: 'pine' }, { x: 395, y: 1110, r: 26, kind: 'oak' },
+            { x: 445, y: 1115, r: 24, kind: 'pine' }, { x: 485, y: 1150, r: 22, kind: 'oak' },
+            { x: 370, y: 1165, r: 23, kind: 'pine' }, { x: 425, y: 1165, r: 25, kind: 'oak' },
+            { x: 465, y: 1185, r: 20, kind: 'bush' }, { x: 405, y: 1198, r: 22, kind: 'pine' }
+          ]
+        },
+        {
+          x: 1160, y: 440, r: 100,
+          trees: [
+            { x: 1095, y: 395, r: 22, kind: 'pine' }, { x: 1145, y: 380, r: 25, kind: 'oak' },
+            { x: 1200, y: 390, r: 24, kind: 'pine' }, { x: 1235, y: 425, r: 21, kind: 'bush' },
+            { x: 1090, y: 440, r: 24, kind: 'oak'  }, { x: 1140, y: 430, r: 26, kind: 'pine' },
+            { x: 1190, y: 435, r: 24, kind: 'oak'  }, { x: 1225, y: 470, r: 22, kind: 'pine' },
+            { x: 1115, y: 485, r: 23, kind: 'pine' }, { x: 1165, y: 485, r: 24, kind: 'oak' },
+            { x: 1200, y: 505, r: 20, kind: 'bush' }, { x: 1150, y: 515, r: 21, kind: 'pine' }
+          ]
+        },
+        {
+          x: 390, y: 460, r: 95,
+          trees: [
+            { x: 330, y: 415, r: 22, kind: 'oak'  }, { x: 380, y: 405, r: 24, kind: 'pine' },
+            { x: 430, y: 420, r: 23, kind: 'oak'  }, { x: 465, y: 455, r: 20, kind: 'bush' },
+            { x: 325, y: 465, r: 23, kind: 'pine' }, { x: 375, y: 455, r: 25, kind: 'oak' },
+            { x: 425, y: 460, r: 24, kind: 'pine' }, { x: 455, y: 495, r: 21, kind: 'oak' },
+            { x: 350, y: 505, r: 22, kind: 'pine' }, { x: 400, y: 505, r: 23, kind: 'oak' },
+            { x: 375, y: 528, r: 19, kind: 'bush' }
           ]
         }
       ],
-      rivers: [],
+      rivers: [
+        { x: 120,  y: 905, w: 460, h: 95, flowX: 32,  flowY: 0, label: '🌊 RÍO RURAL (Corriente)' },
+        { x: 1020, y: 595, w: 460, h: 90, flowX: -32, flowY: 0, label: '🌊 ARROYO ESTE (Corriente)' }
+      ],
       highways: [
         { x: 0,    y: 745, w: 620, h: 110 },
         { x: 980,  y: 745, w: 620, h: 110 },
@@ -326,16 +400,30 @@
         { id: 'ind_w', spawn: { x: 80,   y: 800 },  mouth: { x: 440,  y: 800 } },
         { id: 'ind_e', spawn: { x: 1520, y: 800 },  mouth: { x: 1160, y: 800 } }
       ],
+      reverseChannels: [
+        { id: 'ind_rev_s', spawn: { x: 800,  y: 1520 }, mouth: { x: 800,  y: 1140 }, label: '⚠️ BRECHA SUR' },
+        { id: 'ind_rev_w', spawn: { x: 80,   y: 800 },  mouth: { x: 460,  y: 800 },  label: '⚠️ BRECHA OESTE' }
+      ],
+      walls: [
+        { id: 'ind_wall_n', x: 735,  y: 560,  w: 130, h: 34, maxHp: 240, label: '🧱 Compuerta Norte' },
+        { id: 'ind_wall_s', x: 735,  y: 1005, w: 130, h: 34, maxHp: 240, label: '🧱 Compuerta Sur' },
+        { id: 'ind_wall_w', x: 560,  y: 735,  w: 34,  h: 130, maxHp: 240, label: '🧱 Compuerta Oeste' },
+        { id: 'ind_wall_e', x: 1005, y: 735,  w: 34,  h: 130, maxHp: 240, label: '🧱 Compuerta Este' }
+      ],
       ramps: [],
       highGrounds: [],
       trenches: [],
       forests: [],
-      rivers: [],
+      rivers: [
+        { x: 140, y: 585, w: 380, h: 85, flowX: 30, flowY: 0, label: '☣️ CANAL TÓXICO (Corriente)' }
+      ],
       highways: [
         { x: 0,    y: 745, w: 620, h: 110 },
         { x: 980,  y: 745, w: 620, h: 110 }
       ],
-      swamps: [],
+      swamps: [
+        { x: 1180, y: 610, r: 85, label: '☣️ PANTANO QUÍMICO' }
+      ],
       hazards: [
         { kind: 'acid', x: 520,  y: 520,  r: 85, label: '🧪 ÁCIDO (4.5 HP/s)' },
         { kind: 'acid', x: 1080, y: 520,  r: 85, label: '🧪 ÁCIDO (4.5 HP/s)' },
@@ -379,6 +467,14 @@
     for (const ch of (b.channels || [])) {
       ch.spawn.x = Math.round(ch.spawn.x * SCALE); ch.spawn.y = Math.round(ch.spawn.y * SCALE);
       ch.mouth.x = Math.round(ch.mouth.x * SCALE); ch.mouth.y = Math.round(ch.mouth.y * SCALE);
+    }
+    for (const ch of (b.reverseChannels || [])) {
+      ch.spawn.x = Math.round(ch.spawn.x * SCALE); ch.spawn.y = Math.round(ch.spawn.y * SCALE);
+      ch.mouth.x = Math.round(ch.mouth.x * SCALE); ch.mouth.y = Math.round(ch.mouth.y * SCALE);
+    }
+    for (const wl of (b.walls || [])) {
+      wl.x = Math.round(wl.x * SCALE); wl.y = Math.round(wl.y * SCALE);
+      wl.w = Math.round(wl.w * SCALE); wl.h = Math.round(wl.h * SCALE);
     }
     for (const rp of (b.ramps || [])) {
       rp.x1 = Math.round(rp.x1 * SCALE); rp.y1 = Math.round(rp.y1 * SCALE);
@@ -494,19 +590,21 @@
     };
   }
 
-  function pickSpawnPoint(baseId, rng) {
+  function pickSpawnPoint(baseId, rng, opts) {
     const rand = typeof rng === 'function' ? rng : Math.random;
     const base = getBase(baseId);
-    const channels = base.channels || [];
+    const useReverse = !!(opts && opts.reverse && base.reverseChannels && base.reverseChannels.length > 0);
+    const channels = useReverse ? base.reverseChannels : (base.channels || []);
     if (channels.length > 0) {
       const ch = channels[Math.floor(rand() * channels.length)];
       return {
         x: Math.max(20, Math.min(WORLD - 20, ch.spawn.x + (rand() - 0.5) * 65)),
         y: Math.max(20, Math.min(WORLD - 20, ch.spawn.y + (rand() - 0.5) * 65)),
-        waypoint: { x: ch.mouth.x + (rand() - 0.5) * 40, y: ch.mouth.y + (rand() - 0.5) * 40 }
+        waypoint: { x: ch.mouth.x + (rand() - 0.5) * 40, y: ch.mouth.y + (rand() - 0.5) * 40 },
+        isReverse: useReverse
       };
     }
-    return { x: 40, y: 40 };
+    return { x: 40, y: 40, isReverse: false };
   }
 
   function resolveImpassable(baseId, x, y, radius = 12) {

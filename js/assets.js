@@ -34,10 +34,13 @@ window.Assets = (() => {
     'unit:mechanic':    'assets/units/mechanic.svg',
     'unit:survivor':    'assets/units/survivor.svg',
 
-    // 3 Vehicles
-    'vehicle:apc':      'assets/vehicles/apc.svg',
-    'vehicle:ramtruck': 'assets/vehicles/ramtruck.svg',
-    'vehicle:tank':     'assets/vehicles/tank.svg',
+    // 3 Vehicles (legacy SVG fallback + Blender-baked 24-angle pixel-art spritesheets)
+    'vehicle:apc':            'assets/vehicles/apc.svg',
+    'vehicle:ramtruck':       'assets/vehicles/ramtruck.svg',
+    'vehicle:tank':           'assets/vehicles/tank.svg',
+    'vehicle_sheet:apc':      'assets/vehicles/apc_sheet.png',
+    'vehicle_sheet:ramtruck': 'assets/vehicles/ramtruck_sheet.png',
+    'vehicle_sheet:tank':     'assets/vehicles/tank_sheet.png',
 
     // 10 Buildings
     'building:base':        'assets/buildings/base.svg',
@@ -55,13 +58,15 @@ window.Assets = (() => {
     'building:granary':     'assets/buildings/granary.svg',
     'building:depot':       'assets/buildings/depot.svg',
 
-    // 6 Environment
-    'env:tree':   'assets/environment/tree.svg',
-    'env:water':  'assets/environment/water.svg',
-    'env:swamp':  'assets/environment/swamp.svg',
-    'env:road':   'assets/environment/road.svg',
-    'env:trench': 'assets/environment/trench.svg',
-    'env:hill':   'assets/environment/hill.svg',
+    // 6 Environment + Blender-baked 3D Isometric Terrain & Biome Atlases
+    'env:tree':          'assets/environment/tree.svg',
+    'env:water':         'assets/environment/water.svg',
+    'env:swamp':         'assets/environment/swamp.svg',
+    'env:road':          'assets/environment/road.svg',
+    'env:trench':        'assets/environment/trench.svg',
+    'env:hill':          'assets/environment/hill.svg',
+    'env:terrain_tiles': 'assets/environment/terrain_tiles_sheet.png',
+    'env:terrain_props': 'assets/environment/terrain_props_sheet.png',
 
     // 9 Props & Towers
     'prop:barrel_red':   'assets/props/barrel_red.svg',

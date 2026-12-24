@@ -5,31 +5,35 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ÉXODO Z — Escape de la Ciudad</title>
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="style.css?v=pixel12" />
+  <link rel="stylesheet" href="style.css?v=phaser4c" />
 </head>
 <body>
   <div id="app">
     <!-- Top Survival HUD -->
     <header id="hud" class="hidden">
       <div class="hud-left">
-        <div class="hud-badge day-badge" title="Sobrevive hasta completar el Día 50 para ser rescatado">
-          <span class="label">DÍA</span>
+        <div class="hud-badge day-badge" title="Día = Explorar ciudad (con riesgo de emboscada de Boss) • Noche = Defender base">
+          <span id="hud-phase-label" class="label">☀️ DÍA</span>
           <span id="hud-day" class="val">1/50</span>
+        </div>
+        <div id="hud-weather-pill" class="hud-stat" title="Clima y ambiente dinámico actual">
+          <span id="hud-weather-icon" class="icon">☀️</span>
+          <span id="hud-weather-name" class="val">Despejado</span>
         </div>
         <div id="hud-base-pill" class="hud-stat hud-base-pill" title="Base actual y desgaste estructural">
           <span id="hud-base-icon" class="icon">⛰️</span>
           <span id="hud-base-name" class="val">Montaña</span>
           <span id="hud-base-wear" class="sub">0% DESG</span>
         </div>
-        <div class="hud-stat" title="Supervivientes: +25 Energía máx. c/u, pero consumen comida por noche">
+        <div class="hud-stat" title="Supervivientes: consumen comida por noche y operan defensas">
           <span class="icon">👥</span>
           <span id="hud-survivors" class="val">4</span>
           <span class="sub">Gente</span>
         </div>
-        <div class="hud-stat" title="Energía para expediciones hoy">
-          <span class="icon">⚡</span>
-          <span id="hud-energy" class="val">100/100</span>
-          <span class="sub">Energía</span>
+        <div class="hud-stat" title="Combustible para incursiones lejanas en vehículo (zonas cercanas cuestan 0⛽ a pie)">
+          <span class="icon">⛽</span>
+          <span id="hud-energy" class="val">12</span>
+          <span class="sub">Combust.</span>
         </div>
         <div class="hud-stat" title="Comida consumida cada noche">
           <span class="icon">🥫</span>
@@ -59,13 +63,14 @@
           <span class="res-pill fuel">⛽ <b id="hud-fuel">0</b>/40</span>
           <span class="res-pill parts">🔧 <b id="hud-parts">0</b>/40</span>
         </div>
+        <button id="btn-fullscreen" class="icon-btn" title="Pantalla Completa [F]">⛶</button>
         <button id="btn-mute" class="icon-btn" title="Silenciar / Activar sonido">🔊</button>
       </div>
     </header>
 
-    <!-- Main Game Stage -->
+    <!-- Main Game Stage (Phaser 4 WebGL/Canvas Container) -->
     <main id="stage">
-      <canvas id="game-canvas" width="1024" height="640"></canvas>
+      <div id="phaser-container"></div>
 
       <!-- Title Screen Overlay -->
       <div id="screen-title" class="overlay">
@@ -141,7 +146,7 @@
         <div class="td-direct-row">
           <div id="td-panel-troops" class="td-panel">
             <button class="rts-btn" data-soldier="civilian" title="Llama una Persona y muévela a cualquier cuadrícula">🧑 +Pers. <b>15⚙️</b></button>
-            <button class="rts-btn" data-soldier="mechanic" title="Repara torretas, edificios y quita desgaste de vehículos">🔧 +Repar. <b>20⚙️</b></button>
+            <button class="rts-btn" data-soldier="mechanic" title="Constructor / Reparador: habilita nuevas zonas de torretas y repara torretas, vehículos y muros">🔧 +Constr. <b>20⚙️</b></button>
             <button class="rts-btn veh" data-vehicle="apc" title="Transporte blindado (4 pasajeros)">🚙 APC <b>70⚙️</b></button>
             <button class="rts-btn veh" data-vehicle="ramtruck" title="Atropella zombies (2 pasajeros)">🚚 Aplan. <b>85⚙️</b></button>
             <button class="rts-btn veh" data-vehicle="tank" title="Cañón explosivo en área">🚜 Tanque <b>110⚙️</b></button>
@@ -155,6 +160,7 @@
         </div>
         <div class="td-direct-row">
           <div id="td-panel-towers" class="td-panel">
+            <button class="tower-btn" data-tower="pad" title="Ordena a un Constructor habilitar una nueva zona para colocar torretas">🏗️ +Zona <b>25⚙️</b></button>
             <button class="tower-btn" data-tower="mg">🔫 Metr. <b>35⚙️</b></button>
             <button class="tower-btn" data-tower="sniper">🎯 Franco <b>55⚙️</b></button>
             <button class="tower-btn" data-tower="flame">🔥 Llamas <b>65⚙️</b></button>
@@ -214,16 +220,20 @@
     </main>
   </div>
 
+  <script src="lib/phaser.min.js?v=4.3.0"></script>
   <script src="js/audio.js?v=pixel8"></script>
-  <script src="js/baseMaps.js?v=pixel10"></script>
+  <script src="js/baseMaps.js?v=phaser4h"></script>
   <script src="js/runUniques.js?v=pixel8"></script>
-  <script src="js/state.js?v=pixel15"></script>
-  <script src="js/assets.js?v=pixel8"></script>
-  <script src="js/art.js?v=pixel8"></script>
-  <script src="js/cityMap.js?v=pixel8"></script>
-  <script src="js/laneRunner.js?v=pixel8"></script>
-  <script src="js/buildingExplore.js?v=pixel8"></script>
-  <script src="js/baseDefense.js?v=pixel16"></script>
-  <script src="js/main.js?v=pixel12"></script>
+  <script src="js/state.js?v=phaser4g"></script>
+  <script src="js/assets.js?v=phaser4f"></script>
+  <script src="js/art.js?v=phaser4e"></script>
+  <script src="js/cityMap.js?v=phaser4i"></script>
+  <script src="js/laneRunner.js?v=phaser4i"></script>
+  <script src="js/buildingExplore.js?v=phaser4i"></script>
+  <script src="js/baseDefenseData.js?v=phaser4g"></script>
+  <script src="js/baseDefenseRenderer.js?v=phaser4i"></script>
+  <script src="js/baseDefense.js?v=phaser4g"></script>
+  <script src="js/phaserApp.js?v=phaser4d"></script>
+  <script src="js/main.js?v=phaser4g"></script>
 </body>
 </html>

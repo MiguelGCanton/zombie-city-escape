@@ -1,9 +1,5 @@
-// Main game loop, UI controller, Day-1 base selection, relocation, uniques, dynamic events & mode transitions
+// Main UI controller, Day-1 base selection, relocation, uniques, dynamic events & Phaser 4 scene transitions
 (() => {
-  const canvas = document.getElementById('game-canvas');
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
-
   const hud = document.getElementById('hud');
   const screenTitle = document.getElementById('screen-title');
   const screenBaseSelect = document.getElementById('screen-base-select');
@@ -29,6 +25,10 @@
 
   // HUD value refs
   const hudDay = document.getElementById('hud-day');
+  const hudPhaseLabel = document.getElementById('hud-phase-label');
+  const hudWeatherIcon = document.getElementById('hud-weather-icon');
+  const hudWeatherName = document.getElementById('hud-weather-name');
+  const btnFullscreen = document.getElementById('btn-fullscreen');
   const hudBasePill = document.getElementById('hud-base-pill');
   const hudBaseIcon = document.getElementById('hud-base-icon');
   const hudBaseName = document.getElementById('hud-base-name');
@@ -136,6 +136,10 @@
       const autoBtnHtml = isCiv
         ? ''
         : `<button class="td-uc-auto${u.autoMode ? ' on' : ''}" data-uc-auto="${u.id}">${u.autoMode ? '🤖 Auto ON' : '✋ Manual'}</button>`;
+      const isMech = u.unitType === 'mechanic';
+      const padBtnHtml = isMech
+        ? `<button class="td-uc-focus" data-uc-pad="${u.id}" title="Elegir nueva zona de torreta en el mapa (25⚙️)">🏗️</button>`
+        : '';
       card.innerHTML = `
         <div class="td-uc-top">
           <span>${u.icon} ${u.name} #${u.id}</span>
@@ -144,6 +148,7 @@
         <div class="td-uc-msg">“${u.activityText}”</div>
         <div class="td-uc-actions">
           ${autoBtnHtml}
+          ${padBtnHtml}
           <button class="td-uc-focus" data-uc-focus="${u.id}" title="Centrar cámara y seleccionar">🎯</button>
         </div>
       `;
@@ -156,6 +161,14 @@
       const autoBtn = e.target.closest('[data-uc-auto]');
       if (autoBtn && BaseDefense.toggleUnitAuto) {
         BaseDefense.toggleUnitAuto(Number(autoBtn.dataset.ucAuto));
+        lastUnitCardsSig = '';
+        renderUnitActivityCards();
+        return;
+      }
+      const padBtn = e.target.closest('[data-uc-pad]');
+      if (padBtn && BaseDefense.startPadPlacementForUnit) {
+        BaseDefense.startPadPlacementForUnit(Number(padBtn.dataset.ucPad));
+        document.querySelectorAll('#td-panel-towers .tower-btn').forEach(b => b.classList.toggle('active', b.dataset.tower === 'pad'));
         lastUnitCardsSig = '';
         renderUnitActivityCards();
         return;
@@ -178,14 +191,16 @@
 
   function updateTowerButtons() {
     const mods = GameState.getRunModifiers ? GameState.getRunModifiers() : { towerCostMult: 1 };
-    const baseCosts = { mg: 35, sniper: 55, flame: 65, tesla: 75, aa: 50 };
-    const labels = { mg: '🔫 Metr.', sniper: '🎯 Franco', flame: '🔥 Llamas', tesla: '⚡ Tesla', aa: '📡 Antiaéreo' };
+    const baseCosts = { pad: 25, mg: 35, sniper: 55, flame: 65, tesla: 75, aa: 50 };
+    const labels = { pad: '🏗️ +Zona', mg: '🔫 Metr.', sniper: '🎯 Franco', flame: '🔥 Llamas', tesla: '⚡ Tesla', aa: '📡 Antiaéreo' };
+    const curTool = BaseDefense.getSelectedTool ? BaseDefense.getSelectedTool() : 'command';
     document.querySelectorAll('#td-panel-towers .tower-btn').forEach(btn => {
       const k = btn.dataset.tower;
       if (baseCosts[k]) {
         const c = Math.max(1, Math.round(baseCosts[k] * (mods.towerCostMult || 1)));
         btn.innerHTML = `${labels[k]} <b>${c}⚙️</b>`;
       }
+      btn.classList.toggle('active', k === curTool);
     });
     if (btnTdRepairNow && GameState.getWearEffects) {
       const wearEff = GameState.getWearEffects();
@@ -225,6 +240,14 @@
     const wearVal = Math.round(wearEff.wear || 0);
 
     hudDay.textContent = `${s.day}/${GameState.RESCUE_DAY}`;
+    if (hudPhaseLabel) {
+      hudPhaseLabel.textContent = s.mode === 'baseDefense' ? '🌙 NOCHE' : '☀️ DÍA';
+    }
+    if (hudWeatherIcon && hudWeatherName && GameState.getWeather) {
+      const wth = GameState.getWeather();
+      hudWeatherIcon.textContent = wth.icon;
+      hudWeatherName.textContent = wth.name;
+    }
     if (hudBaseIcon) hudBaseIcon.textContent = preset.icon;
     if (hudBaseName) hudBaseName.textContent = preset.shortName;
     if (hudBaseWear) hudBaseWear.textContent = `${wearVal}% DESG`;
@@ -235,7 +258,7 @@
     }
 
     hudSurvivors.textContent = s.survivors;
-    hudEnergy.textContent = `${s.energy}/${s.maxEnergy}`;
+    hudEnergy.textContent = `${s.fuel}⛽`;
     hudFood.textContent = s.food;
     hudScrap.textContent = s.scrap;
     hudMorale.textContent = `${s.morale}%`;
@@ -290,6 +313,7 @@
     if (mode === 'title') refreshContinueButton();
     if (mode === 'map') GameState.saveGame();
     if (mode === 'explore') renderExploreSquadStrip();
+    if (window.PhaserApp && PhaserApp.switchMode) PhaserApp.switchMode(mode);
     updateHUD();
   }
 
@@ -705,21 +729,78 @@
       return;
     }
 
-    if (s.energy < building.energyCost) {
+    const trip = GameState.getExpeditionFuelCost ? GameState.getExpeditionFuelCost(building) : { cost: 0, isNear: true };
+    if (!trip.isNear && s.fuel < trip.cost) {
       showModal({
-        tag: 'SIN ENERGÍA',
-        title: '⚡ Energía insuficiente hoy',
-        body: `Necesitas ${building.energyCost} ⚡ de Energía para ir a ${building.name}. Termina el día para defender tu base central y recuperar energía.`,
+        tag: 'SIN COMBUSTIBLE PARA ZONA LEJANA',
+        title: '⛽ Combustible insuficiente',
+        body: `Necesitas ${trip.cost} ⛽ de Combustible para ir a ${building.name} (está lejos de tu base). Sin combustible solo puedes hacer incursiones CERCANAS a pie (0⛽) o pasar a la Noche para defender tu base.`,
         buttons: [
-          { label: '🌙 Terminar Día y Defender Base', cls: 'btn-danger', onClick: () => startBaseDefense() },
-          { label: 'Volver al Mapa', cls: 'btn-secondary' }
+          { label: '🌙 Pasar a la Noche (Defender Base)', cls: 'btn-danger', onClick: () => startBaseDefense() },
+          { label: 'Volver al Mapa (Explorar Cerca)', cls: 'btn-secondary' }
         ],
         isDismissible: true
       });
       return;
     }
 
-    s.energy -= building.energyCost;
+    // Occasional Daytime Boss Ambush (20% chance once per day, or if Boss is right at location!)
+    if (!s.dayBossAmbushUsed && (bossAmbush || Math.random() < 0.20)) {
+      s.dayBossAmbushUsed = true;
+      showModal({
+        tag: '👹 ATAQUE DIURNO DE BOSS',
+        title: '⚠️ ¡Un Boss ataca tu base a plena luz del día!',
+        body: 'Mientras preparabas la expedición, un Coloso Gigante con escolta apareció cerca del perímetro. Puedes repelerlo ahora (recompensa +45⚙️ y +6⛽, el día sigue) o esquivarlo gastando 3⛽.',
+        buttons: [
+          {
+            label: '⚔️ Repeler Boss Diurno (+45⚙️ +6⛽)',
+            cls: 'btn-danger',
+            onClick: () => {
+              setMode('baseDefense');
+              BaseDefense.start({
+                daytimeBossAmbush: true,
+                onLevelUp: (newLevel, choices, onPick) => {
+                  showModal({
+                    tag: '⭐ MEJORA ESTILO VAMPIRE SURVIVORS',
+                    title: `⬆️ ¡Nivel de Defensa ${newLevel}! Elige 1 mejora`,
+                    body: 'Las mejoras se acumulan permanentemente:',
+                    buttons: choices.map(ch => ({ label: `${ch.icon} ${ch.title}`, sub: ch.desc, cls: 'btn-primary', onClick: () => onPick(ch) })),
+                    isDismissible: false
+                  });
+                },
+                onWaveComplete: (scrapEarned) => {
+                  s.scrap += 45;
+                  s.fuel += 6;
+                  GameState.saveGame();
+                  showModal({
+                    tag: '👹 BOSS DIURNO DERROTADO',
+                    title: '🏆 ¡Emboscada repelida!',
+                    body: `Derrotaste al Boss diurno (+${scrapEarned + 45}⚙️ y +6⛽). Aún es de día: puedes seguir explorando la ciudad.`,
+                    buttons: [{ label: '☀️ Continuar Explorando', cls: 'btn-primary', onClick: () => setMode('map') }],
+                    isDismissible: false
+                  });
+                },
+                onBaseDestroyed: () => showGameOver('El Boss diurno destruyó tu base.')
+              });
+              BaseDefense.startWave();
+            }
+          },
+          {
+            label: '🚗 Esquivar y continuar (-3⛽)',
+            cls: 'btn-secondary',
+            disabled: s.fuel < 3,
+            onClick: () => {
+              s.fuel = Math.max(0, s.fuel - 3);
+              launchExpedition(building, directIsometric, false);
+            }
+          }
+        ],
+        isDismissible: false
+      });
+      return;
+    }
+
+    s.fuel = Math.max(0, s.fuel - trip.cost);
 
     if (directIsometric) {
       enterIsometricBuilding(building, {
@@ -842,9 +923,9 @@
 
         showModal({
           tag: `AMANECER • ACTO ${act.num}: ${act.name.toUpperCase()}`,
-          title: `🌅 ¡Sobreviviste! Comienza el Día ${GameState.state.day}/${GameState.RESCUE_DAY}`,
+          title: `🌅 ¡Sobreviviste la Noche! Comienza el Día ${GameState.state.day}/${GameState.RESCUE_DAY}`,
           body: `Consumiste ${nightSummary.foodEaten}/${nightSummary.foodNeeded} 🥫 de comida.${starvationMsg}${desertMsg}${decayMsg}${xpMsg}`,
-          statsHtml: `<span>⚙️ Chatarra: <b>+${scrapEarned}</b></span><span>🏚️ Desgaste base: <b>${Math.round(nightSummary.newWear)}% (+${Math.round(nightSummary.wearDelta)}%)</b></span><span>⚡ Energía: <b>${GameState.state.energy}/${GameState.state.maxEnergy}</b></span><span>👥 Equipo: <b>${GameState.state.survivors}</b></span>`,
+          statsHtml: `<span>⚙️ Chatarra: <b>+${scrapEarned}</b></span><span>🏚️ Desgaste base: <b>${Math.round(nightSummary.newWear)}% (+${Math.round(nightSummary.wearDelta)}%)</b></span><span>⛽ Combustible: <b>${GameState.state.fuel} (+${nightSummary.fuelGained || 4}⛽)</b></span><span>${(nightSummary.weather && nightSummary.weather.icon) || '☀️'} Clima: <b>${(nightSummary.weather && nightSummary.weather.name) || 'Despejado'}</b></span><span>👥 Equipo: <b>${GameState.state.survivors}</b></span>`,
           buttons: [{
             label: nightSummary.pendingEvent ? '⚡ Ver Evento del Amanecer' : '🗺️ Ir al Mapa de la Ciudad',
             cls: 'btn-primary',
@@ -886,29 +967,34 @@
     const mod = !b.isBase && !b.isEscape && CityMap.getDistrictModifier ? CityMap.getDistrictModifier(b.id) : null;
     const effDanger = Math.min(4, (b.danger || 1) + (mod && mod.key === 'horde' ? 1 : 0));
     const yieldPct = Math.round(GameState.getBuildingYieldMultiplier(b) * 100);
+    const trip = GameState.getExpeditionFuelCost ? GameState.getExpeditionFuelCost(b) : { cost: 0, isNear: true };
+    const noFuel = !trip.isNear && s.fuel < trip.cost;
+    const tripBadge = trip.isNear ? '🥾 CERCA (0⛽ A pie)' : `⛽ ${trip.cost} Combust. (Lejos)`;
+    const tripSub = trip.isNear ? '🥾 Gratis a pie (0⛽)' : (noFuel ? `🔒 Faltan ${trip.cost - s.fuel} ⛽` : `−${trip.cost} ⛽ Combustible`);
     const modText = mod ? ` ${mod.icon} Evento del día (${mod.title}): ${mod.desc}.` : '';
     const depText = (!b.isEscape && yieldPct <= 25) ? ' ⚠️ Sector muy agotado (rendimiento bajo; considera mudarte de base).' : '';
+    const fuelWarn = noFuel ? ` ⛽ Te quedaste sin suficiente combustible (${s.fuel}/${trip.cost}⛽) para esta zona lejana; solo puedes ir a zonas CERCANAS (0⛽).` : '';
     const bossWarn = bossNear
       ? ' ⚠️ ¡ALERTA ROJA! El COLOSO ERRANTE está rondando este lugar. Conviene usar el Señuelo o esperar — si entras ahora te emboscará.'
       : '';
     showModal({
-      tag: bossNear ? '☠️ ¡JEFE GIGANTE EN LA ZONA!' : b.isEscape ? 'PUENTE AÉREO Y SEÑAL' : b.isSpecial ? '⭐ ZONA ESPECIAL' : 'EXPEDICIÓN URBANA',
+      tag: bossNear ? '☠️ ¡JEFE GIGANTE EN LA ZONA!' : b.isEscape ? 'PUENTE AÉREO Y SEÑAL' : b.isSpecial ? '⭐ ZONA ESPECIAL' : 'EXPEDICIÓN DIURNA',
       title: (bossNear ? '☠️ ' : b.isSpecial ? '⭐ ' : '') + b.name,
-      body: b.desc + (b.specialBonus ? ` ${b.specialBonus}` : '') + modText + depText + bossWarn,
+      body: b.desc + (b.specialBonus ? ` ${b.specialBonus}` : '') + modText + depText + fuelWarn + bossWarn,
       statsHtml: b.isEscape
-        ? `<span>⛽ Requerido: <b>${s.fuel}/${GameState.FUEL_GOAL}</b></span><span>🔧 Requerido: <b>${s.parts}/${GameState.PARTS_GOAL}</b></span><span>⚡ Costo: <b>${b.energyCost}</b></span>`
-        : `<span>⚡ Energía: <b>${b.energyCost}</b></span><span>📊 Rendimiento: <b>${yieldPct}%</b></span><span>💀 Peligro: <b>${'💀'.repeat(effDanger)}</b></span><span>🥫 ~${b.loot.food}</span><span>⚙️ ~${b.loot.scrap}</span><span>⛽ ~${b.loot.fuel}</span><span>🔧 ~${b.loot.parts}</span>`,
+        ? `<span>⛽ Requerido: <b>${s.fuel}/${GameState.FUEL_GOAL}</b></span><span>🔧 Requerido: <b>${s.parts}/${GameState.PARTS_GOAL}</b></span><span>Viaje: <b>${tripBadge}</b></span>`
+        : `<span>Viaje: <b>${tripBadge}</b></span><span>📊 Rendimiento: <b>${yieldPct}%</b></span><span>💀 Peligro: <b>${'💀'.repeat(effDanger)}</b></span><span>🥫 ~${b.loot.food}</span><span>⚙️ ~${b.loot.scrap}</span><span>⛽ ~${b.loot.fuel}</span><span>🔧 ~${b.loot.parts}</span>`,
       buttons: [
         {
           label: b.isEscape ? '🚁 Solicitar Suministro Aéreo (Carril + Isométrico)' : '🛣️ Ruta Completa (Carril Fake-Ad + Edificio Isométrico)',
-          sub: `−${b.energyCost} ⚡`,
-          cls: 'btn-primary',
+          sub: tripSub,
+          cls: noFuel ? 'btn-secondary' : 'btn-primary',
           onClick: () => startExpedition(b, false)
         },
         {
           label: '🏚️ Infiltración Directa (Vista Isométrica RTS)',
-          sub: `−${b.energyCost} ⚡`,
-          cls: 'btn-warn',
+          sub: tripSub,
+          cls: noFuel ? 'btn-secondary' : 'btn-warn',
           onClick: () => startExpedition(b, true)
         },
         { label: 'Cancelar', cls: 'btn-secondary' }
@@ -972,6 +1058,16 @@
   if (btnMaintenance) {
     btnMaintenance.addEventListener('click', () => {
       handleMaintenanceRepair();
+    });
+  }
+
+  if (btnFullscreen) {
+    btnFullscreen.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
     });
   }
 
@@ -1065,6 +1161,7 @@
 
   document.getElementById('btn-explore-grenade').addEventListener('click', () => {
     BuildingExplore.throwGrenade();
+    if (window.PhaserApp) PhaserApp.shake(180, 0.008);
     updateHUD();
   });
 
@@ -1078,78 +1175,15 @@
     updateHUD();
   });
 
-  function getCanvasPos(evt) {
-    const rect = canvas.getBoundingClientRect();
-    const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
-    const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
-    return {
-      x: ((clientX - rect.left) / rect.width) * canvas.width,
-      y: ((clientY - rect.top) / rect.height) * canvas.height
-    };
-  }
-
-  canvas.addEventListener('contextmenu', (e) => {
-    if (GameState.state.mode === 'baseDefense' || GameState.state.mode === 'explore') e.preventDefault();
-  });
-
-  canvas.addEventListener('mousedown', (e) => {
-    const pos = getCanvasPos(e);
-    if (GameState.state.mode === 'baseDefense') BaseDefense.onMouseDown(pos.x, pos.y, e.button);
-    else if (GameState.state.mode === 'explore') BuildingExplore.onMouseDown(pos.x, pos.y, e.button);
-  });
-
-  canvas.addEventListener('mousemove', (e) => {
-    const pos = getCanvasPos(e);
-    if (GameState.state.mode === 'map') CityMap.onMouseMove(pos.x, pos.y);
-    else if (GameState.state.mode === 'lane') LaneRunner.setPointerX(pos.x);
-    else if (GameState.state.mode === 'baseDefense') BaseDefense.onMouseMove(pos.x, pos.y);
-    else if (GameState.state.mode === 'explore') BuildingExplore.onMouseMove(pos.x, pos.y);
-  });
-
-  canvas.addEventListener('mouseup', (e) => {
-    const pos = getCanvasPos(e);
-    if (GameState.state.mode === 'baseDefense') BaseDefense.onMouseUp(pos.x, pos.y, e.button);
-    else if (GameState.state.mode === 'explore') BuildingExplore.onMouseUp(pos.x, pos.y, e.button);
-  });
-
-  canvas.addEventListener('touchmove', (e) => {
-    const pos = getCanvasPos(e);
-    if (GameState.state.mode === 'lane') {
-      e.preventDefault();
-      LaneRunner.setPointerX(pos.x);
-    }
-  }, { passive: false });
-
-  canvas.addEventListener('wheel', (e) => {
-    if (GameState.state.mode === 'baseDefense' && BaseDefense.adjustZoom) {
-      e.preventDefault();
-      BaseDefense.adjustZoom(e.deltaY);
-    }
-  }, { passive: false });
-
-  canvas.addEventListener('click', (e) => {
-    const pos = getCanvasPos(e);
-    const mode = GameState.state.mode;
-    if (mode === 'map') {
-      CityMap.onClick(pos.x, pos.y, {
-        onSelectBase: () => startBaseDefense(),
-        onRelocateRequest: (baseId) => openRelocateModal(baseId),
-        onSelectBuilding: (b) => openBuildingModal(b)
-      });
-    } else if (mode === 'baseDefense') {
-      BaseDefense.onClick(pos.x, pos.y);
-      updateHUD();
-    } else if (mode === 'explore') {
-      BuildingExplore.onClick(pos.x, pos.y);
-    }
-  });
-
   window.addEventListener('keydown', (e) => {
     const modalOpen = !modalBackdrop.classList.contains('hidden');
     if (e.key === 'Escape') {
       if (modalOpen && currentModalDismissible) {
         e.preventDefault();
         hideModal();
+      } else if (!modalOpen && GameState.state.mode === 'baseDefense' && BaseDefense.getSelectedTool && BaseDefense.getSelectedTool() !== 'command') {
+        BaseDefense.setTool('command');
+        document.querySelectorAll('#td-panel-towers .tower-btn').forEach(b => b.classList.remove('active'));
       }
       return;
     }
@@ -1162,17 +1196,26 @@
       if (e.code === 'Space') {
         e.preventDefault();
         LaneRunner.activateOverdrive();
+        if (window.PhaserApp) PhaserApp.flash(140, 250, 204, 21);
         updateHUD();
       }
     } else if (mode === 'baseDefense') {
       if (BaseDefense.setKey) BaseDefense.setKey(e.code, true);
       if (e.code === 'KeyZ' && BaseDefense.toggleZoom) {
         BaseDefense.toggleZoom();
+      } else if ((e.code === 'Equal' || e.code === 'NumpadAdd') && BaseDefense.adjustZoom) {
+        e.preventDefault();
+        BaseDefense.adjustZoom(-95);
+      } else if ((e.code === 'Minus' || e.code === 'NumpadSubtract') && BaseDefense.adjustZoom) {
+        e.preventDefault();
+        BaseDefense.adjustZoom(95);
       } else if (e.key === '1' || e.code === 'Digit1') {
         BaseDefense.triggerSkill(1);
+        if (window.PhaserApp) PhaserApp.shake(220, 0.01);
         updateHUD();
       } else if (e.key === '2' || e.code === 'Digit2') {
         BaseDefense.triggerSkill(2);
+        if (window.PhaserApp) PhaserApp.flash(150, 56, 189, 248);
         updateHUD();
       } else if (e.key === '3' || e.code === 'Digit3') {
         BaseDefense.triggerSkill(3);
@@ -1188,34 +1231,22 @@
     if (GameState.state.mode === 'baseDefense' && BaseDefense.setKey) BaseDefense.setKey(e.code, false);
   });
 
-  let lastTime = performance.now();
-  function loop(now) {
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
-    lastTime = now;
-    const t = now / 1000;
-    const mode = GameState.state.mode;
-
-    if (mode === 'title' || mode === 'map') {
-      CityMap.update(dt);
-      CityMap.render(ctx, canvas.width, canvas.height, t);
-      if (mode === 'map') updateMapBar();
-    } else if (mode === 'baseDefense') {
-      BaseDefense.update(dt);
-      BaseDefense.render(ctx, canvas.width, canvas.height, t);
-      updateHUD();
-    } else if (mode === 'lane') {
-      LaneRunner.update(dt);
-      LaneRunner.render(ctx, canvas.width, canvas.height, t);
-      updateHUD();
-    } else if (mode === 'explore') {
-      BuildingExplore.update(dt);
-      BuildingExplore.render(ctx, canvas.width, canvas.height, t);
-      updateHUD();
-    }
-
-    requestAnimationFrame(loop);
-  }
-
   refreshContinueButton();
-  requestAnimationFrame(loop);
+
+  // Boot Phaser 4 Game Engine & 5 Scenes!
+  if (window.PhaserApp) {
+    PhaserApp.init({
+      isModalOpen: () => !modalBackdrop.classList.contains('hidden') || (screenBaseSelect && !screenBaseSelect.classList.contains('hidden')),
+      onHudTick: () => {
+        const mode = GameState.state.mode;
+        if (mode === 'map') updateMapBar();
+        else if (mode === 'baseDefense' || mode === 'lane' || mode === 'explore') updateHUD();
+      },
+      onMapClickHandlers: () => ({
+        onSelectBase: () => startBaseDefense(),
+        onRelocateRequest: (baseId) => openRelocateModal(baseId),
+        onSelectBuilding: (b) => openBuildingModal(b)
+      })
+    });
+  }
 })();

@@ -241,59 +241,82 @@ window.Art = (() => {
   function drawAtmosphere(ctx, w, h, t, opts = {}) {
     const mode = opts.mode || 'baseDefense';
     const intensity = clamp01(opts.intensity !== undefined ? opts.intensity : 0.5);
-    const night = !!opts.night;
+    const isDaytime = (mode === 'map' || mode === 'lane' || mode === 'explore');
+    const night = opts.night !== undefined ? !!opts.night : !isDaytime;
     const tint = opts.tint || null;
+    const wth = (window.GameState && GameState.getWeather) ? GameState.getWeather().id : 'clear';
 
     ctx.save();
-    // Subtle mood tint
+    // Day vs Night + Dynamic Weather lighting mood
     if (tint) {
       ctx.fillStyle = tint;
       ctx.fillRect(0, 0, w, h);
     } else if (night) {
-      ctx.fillStyle = `rgba(8, 15, 36, ${0.14 + intensity * 0.14})`;
+      ctx.fillStyle = wth === 'storm' ? 'rgba(10, 14, 40, 0.30)' : 'rgba(8, 16, 40, 0.22)';
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      // Daytime exploration lighting
+      if (wth === 'clear') ctx.fillStyle = 'rgba(254, 240, 138, 0.06)';
+      else if (wth === 'rain' || wth === 'storm') ctx.fillStyle = 'rgba(30, 58, 138, 0.12)';
+      else if (wth === 'fog') ctx.fillStyle = 'rgba(203, 213, 225, 0.14)';
+      else if (wth === 'ash') ctx.fillStyle = 'rgba(180, 83, 9, 0.12)';
       ctx.fillRect(0, 0, w, h);
     }
 
+    // Dynamic Weather FX: Rain, Storm Lightning, Drifting Fog, or Ash!
+    if (wth === 'rain' || wth === 'storm') {
+      const drops = wth === 'storm' ? 64 : 44;
+      ctx.strokeStyle = night ? 'rgba(147, 197, 253, 0.42)' : 'rgba(186, 230, 253, 0.48)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let i = 0; i < drops; i++) {
+        const rx = ((i * 97 + t * 220) % (w + 80)) - 40;
+        const ry = ((i * 53 + t * (520 + (i % 4) * 70)) % (h + 40)) - 20;
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - 6, ry + 16);
+      }
+      ctx.stroke();
+      // Occasional lightning flash during storm!
+      if (wth === 'storm' && Math.sin(t * 1.9) * Math.sin(t * 7.3) > 0.96) {
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.22)';
+        ctx.fillRect(0, 0, w, h);
+      }
+    } else if (wth === 'fog') {
+      for (let f = 0; f < 5; f++) {
+        const fx = ((f * 260 + t * (16 + f * 4)) % (w + 320)) - 160;
+        const fy = 80 + f * 115 + Math.sin(t * 0.6 + f) * 18;
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.12)';
+        ctx.beginPath();
+        ctx.ellipse(fx, fy, 175, 42, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (wth === 'ash') {
+      for (let i = 0; i < 36; i++) {
+        const ax = ((i * 83 + t * (28 + (i % 3) * 10)) % w);
+        const ay = ((i * 47 + t * (24 + (i % 4) * 8)) % h);
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(251, 146, 60, 0.55)' : 'rgba(148, 163, 184, 0.40)';
+        ctx.fillRect(ax, ay, 3, 3);
+      }
+    }
+
     // Soft edge vignette (lightweight radial gradient)
-    const vigAlpha = (night ? 0.44 : 0.24) + intensity * 0.14;
-    const vig = ctx.createRadialGradient(w * 0.5, h * 0.48, Math.min(w, h) * 0.32, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+    const vigAlpha = (night ? 0.42 : 0.18) + intensity * 0.12;
+    const vig = ctx.createRadialGradient(w * 0.5, h * 0.48, Math.min(w, h) * 0.34, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
     vig.addColorStop(0, 'rgba(0,0,0,0)');
     vig.addColorStop(1, `rgba(4, 7, 14, ${vigAlpha.toFixed(2)})`);
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, w, h);
 
-    // Lightweight deterministic atmospheric motes (< 30 particles)
-    const count = mode === 'map' ? 18 : mode === 'explore' ? 20 : mode === 'lane' ? 22 : 24;
+    // Subtle ambient fireflies/embers
+    const count = mode === 'map' ? 14 : 18;
     for (let i = 0; i < count; i++) {
       const seedA = ((i * 73 + 19) % 100) / 100;
       const seedB = ((i * 41 + 7) % 100) / 100;
-      let px, py, r, col;
-
-      if (mode === 'lane') {
-        px = (seedA * w + t * 24) % w;
-        py = (seedB * h + t * (90 + (i % 5) * 22)) % h;
-        r = 1.1 + (i % 3) * 0.45;
-        col = i % 4 === 0 ? 'rgba(251, 146, 60, 0.38)' : 'rgba(203, 213, 225, 0.22)';
-      } else if (mode === 'explore') {
-        px = (seedA * w + Math.sin(t * 0.7 + i) * 14 + w) % w;
-        py = (seedB * h + Math.cos(t * 0.5 + i * 1.3) * 10 + h) % h;
-        r = 1.0 + (i % 2) * 0.6;
-        col = i % 3 === 0 ? 'rgba(56, 189, 248, 0.28)' : 'rgba(226, 232, 240, 0.2)';
-      } else if (mode === 'map') {
-        px = (seedA * w + t * (12 + (i % 4) * 4)) % w;
-        py = (seedB * h + Math.sin(t * 0.6 + i) * 8 + h) % h;
-        r = 1.4 + (i % 3) * 0.5;
-        col = i % 5 === 0 ? 'rgba(248, 113, 113, 0.28)' : 'rgba(148, 163, 184, 0.18)';
-      } else {
-        // baseDefense: drifting embers & ash
-        px = (seedA * w + t * (14 + (i % 3) * 6) + Math.sin(t + i) * 10) % w;
-        py = (h - ((seedB * h + t * (18 + (i % 4) * 5)) % h));
-        r = 1.2 + (i % 3) * 0.55;
-        col = i % 3 === 0 ? 'rgba(251, 146, 60, 0.48)' : 'rgba(203, 213, 225, 0.22)';
-      }
-
-      ctx.globalAlpha = 0.45 + 0.55 * intensity;
-      ctx.fillStyle = col;
+      const px = (seedA * w + t * (14 + (i % 3) * 6) + Math.sin(t + i) * 10) % w;
+      const py = (h - ((seedB * h + t * (18 + (i % 4) * 5)) % h));
+      const r = 1.1 + (i % 3) * 0.45;
+      ctx.globalAlpha = 0.4 + 0.45 * intensity;
+      ctx.fillStyle = night ? 'rgba(251, 146, 60, 0.45)' : 'rgba(254, 240, 138, 0.35)';
       ctx.beginPath();
       ctx.arc(px, py, r, 0, Math.PI * 2);
       ctx.fill();
@@ -492,16 +515,17 @@ window.Art = (() => {
   }
 
   // Draw Defense Tower: static armored base pad + rotating turret head + level chevrons + muzzle glow
-  function drawTower(ctx, x, y, type, level = 1, angle = 0, t = 0) {
+  function drawTower(ctx, x, y, type, level = 1, angle = 0, t = 0, scale = 1) {
     const isMini = type === 'mini';
     const padRx = isMini ? 16 : 21;
     const padRy = isMini ? 9 : 11.5;
 
     // Ground contact shadow
-    drawShadow(ctx, x, y + 6, padRx + 3, padRy + 2, 0.45);
+    drawShadow(ctx, x, y + 6 * scale, (padRx + 3) * scale, (padRy + 2) * scale, 0.45);
 
     ctx.save();
     ctx.translate(x, y);
+    if (scale !== 1) ctx.scale(scale, scale);
 
     // 1. Static Armored Isometric Base Pad
     const accent = {
@@ -825,10 +849,12 @@ window.Art = (() => {
 
   // Draw RTS Soldier / Civilian using assets/units/<unitType>.svg
   function drawSoldier(ctx, u, t) {
-    drawShadow(ctx, u.x, u.y + 11, 10, 4, 0.4);
+    const s = u.renderScale || 1;
+    drawShadow(ctx, u.x, u.y + 11 * s, 10 * s, 4 * s, 0.4);
 
     ctx.save();
     ctx.translate(u.x, u.y);
+    if (s !== 1) ctx.scale(s, s);
 
     if (u.selected) {
       ctx.strokeStyle = '#38bdf8';
@@ -875,16 +901,18 @@ window.Art = (() => {
     ctx.restore();
 
     if (u.hp < u.maxHp) {
-      drawFloatingBar(ctx, u.x, u.y - 20, 18, u.hp / u.maxHp, '#22c55e', 'rgba(0,0,0,0.75)');
+      drawFloatingBar(ctx, u.x, u.y - 20 * s, 18 * s, u.hp / u.maxHp, '#22c55e', 'rgba(0,0,0,0.75)');
     }
   }
 
   // Draw RTS Vehicle using assets/vehicles/<unitType>.svg
   function drawVehicle(ctx, v, t) {
-    drawShadow(ctx, v.x, v.y + 11, 28, 12, 0.44);
+    const s = v.renderScale || 1;
+    drawShadow(ctx, v.x, v.y + 11 * s, 28 * s, 12 * s, 0.44);
 
     ctx.save();
     ctx.translate(v.x, v.y);
+    if (s !== 1) ctx.scale(s, s);
 
     if (v.selected) {
       ctx.strokeStyle = '#38bdf8';
@@ -897,16 +925,28 @@ window.Art = (() => {
     const rumble = v.moving ? Math.sin(t * 28 + (v.id || 0)) * 0.9 : 0;
     ctx.save();
     ctx.translate(0, rumble);
-    ctx.rotate(v.angle || 0);
-    const img = window.Assets && Assets.get(`vehicle:${v.unitType}`);
-    if (img) {
-      ctx.drawImage(img, -32, -25, 64, 50);
+    const sheet = window.Assets && Assets.get(`vehicle_sheet:${v.unitType}`);
+    if (sheet && sheet.width >= 384) {
+      const ang = v.angle || 0;
+      let isoYaw = Math.atan2(2 * Math.sin(ang), Math.cos(ang));
+      if (isoYaw < 0) isoYaw += Math.PI * 2;
+      const frameIdx = Math.round((isoYaw / (Math.PI * 2)) * 24) % 24;
+      const sx = (frameIdx % 6) * 64;
+      const sy = Math.floor(frameIdx / 6) * 64;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sheet, sx, sy, 64, 64, -34, -34, 68, 68);
     } else {
-      ctx.fillStyle = '#3b82f6';
-      ctx.strokeStyle = '#090d16';
-      ctx.lineWidth = 2;
-      ctx.fillRect(-20, -12, 40, 24);
-      ctx.strokeRect(-20, -12, 40, 24);
+      ctx.rotate(v.angle || 0);
+      const img = window.Assets && Assets.get(`vehicle:${v.unitType}`);
+      if (img) {
+        ctx.drawImage(img, -32, -25, 64, 50);
+      } else {
+        ctx.fillStyle = '#3b82f6';
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 2;
+        ctx.fillRect(-20, -12, 40, 24);
+        ctx.strokeRect(-20, -12, 40, 24);
+      }
     }
     ctx.restore();
 
@@ -926,19 +966,19 @@ window.Art = (() => {
 
     const ratio = v.maxHp > 0 ? v.hp / v.maxHp : 0;
     const col = ratio > 0.45 ? '#22c55e' : ratio > 0.2 ? '#f59e0b' : '#ef4444';
-    drawFloatingBar(ctx, v.x, v.y + 20, 40, ratio, col, 'rgba(0,0,0,0.8)');
+    drawFloatingBar(ctx, v.x, v.y + 20 * s, 40 * s, ratio, col, 'rgba(0,0,0,0.8)');
 
     // Mechanical Wear bar below HP bar (shows wear accumulated from driving/firing/ramming!)
     const wear = Math.max(0, Math.min(100, v.wear || 0));
     if (wear > 2) {
       const wearCol = wear >= 75 ? '#ef4444' : wear >= 40 ? '#f59e0b' : '#facc15';
-      drawFloatingBar(ctx, v.x, v.y + 27, 40, wear / 100, wearCol, 'rgba(15,23,42,0.85)');
+      drawFloatingBar(ctx, v.x, v.y + 27 * s, 40 * s, wear / 100, wearCol, 'rgba(15,23,42,0.85)');
       if (wear >= 60) {
         ctx.save();
         ctx.fillStyle = wear >= 80 ? '#fca5a5' : '#fde047';
-        ctx.font = 'bold 9px sans-serif';
+        ctx.font = `bold ${Math.max(7, Math.round(9 * s))}px sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillText(`⚙️ DESG ${Math.round(wear)}%`, v.x, v.y - 31);
+        ctx.fillText(`⚙️ DESG ${Math.round(wear)}%`, v.x, v.y - 31 * s);
         ctx.restore();
       }
     }
