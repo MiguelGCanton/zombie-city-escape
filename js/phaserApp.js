@@ -9,11 +9,104 @@ window.PhaserApp = (() => {
   let stageTex = null;
   let stageCtx = null;
   let currentSceneKey = 'CityMapScene';
+  let gamepadCursor = { x: WIDTH / 2, y: HEIGHT / 2 };
+  const gamepadController = window.InputControls
+    ? window.InputControls.createGamepadController()
+    : null;
   let hooks = {
     isModalOpen: () => false,
     onHudTick: () => {},
+    onGamepadInput: () => {},
     onMapClickHandlers: () => ({})
   };
+
+  function processGamepad(scene, dt) {
+    if (!gamepadController) return;
+    const state = gamepadController.poll();
+    const uiHandled = hooks.onGamepadInput(state) === true;
+    if (!state.connected) {
+      if (scene.gamepadCursor) scene.gamepadCursor.clear();
+      return;
+    }
+
+    gamepadCursor.x = Math.max(0, Math.min(WIDTH, gamepadCursor.x + state.moveX * 420 * dt));
+    gamepadCursor.y = Math.max(0, Math.min(HEIGHT, gamepadCursor.y + state.moveY * 420 * dt));
+    if (scene.gamepadCursor) {
+      scene.gamepadCursor.clear();
+      scene.gamepadCursor.lineStyle(2, 0xf8fafc, 0.95);
+      scene.gamepadCursor.strokeCircle(gamepadCursor.x, gamepadCursor.y, 10);
+      scene.gamepadCursor.lineStyle(1, 0x0f172a, 0.9);
+      scene.gamepadCursor.strokeCircle(gamepadCursor.x, gamepadCursor.y, 13);
+      scene.gamepadCursor.fillStyle(0xf8fafc, 0.95);
+      scene.gamepadCursor.fillCircle(gamepadCursor.x, gamepadCursor.y, 2);
+    }
+    if (hooks.isModalOpen()) return;
+    if (uiHandled) return;
+
+    const mode = GameState.state.mode;
+    if (state.moveX || state.moveY) {
+      if (mode === 'map') CityMap.onMouseMove(gamepadCursor.x, gamepadCursor.y);
+      else if (mode === 'lane') LaneRunner.setPointerX(gamepadCursor.x);
+      else if (mode === 'baseDefense') BaseDefense.onMouseMove(gamepadCursor.x, gamepadCursor.y);
+      else if (mode === 'explore') BuildingExplore.onMouseMove(gamepadCursor.x, gamepadCursor.y);
+    }
+
+    if (state.pressed.includes(0)) {
+      if (mode === 'map') CityMap.onClick(gamepadCursor.x, gamepadCursor.y, hooks.onMapClickHandlers());
+      else if (mode === 'lane') LaneRunner.setPointerX(gamepadCursor.x);
+      else if (mode === 'baseDefense') {
+        BaseDefense.onMouseDown(gamepadCursor.x, gamepadCursor.y, 0);
+        BaseDefense.onMouseUp(gamepadCursor.x, gamepadCursor.y, 0);
+        BaseDefense.onClick(gamepadCursor.x, gamepadCursor.y);
+      } else if (mode === 'explore') {
+        BuildingExplore.onMouseDown(gamepadCursor.x, gamepadCursor.y, 0);
+        BuildingExplore.onMouseUp(gamepadCursor.x, gamepadCursor.y, 0);
+        BuildingExplore.onClick(gamepadCursor.x, gamepadCursor.y);
+      }
+    }
+
+    function processTouchInput(dt) {
+      if (!hooks.getTouchStick || hooks.isModalOpen()) return;
+      const stick = hooks.getTouchStick();
+      if (!stick || (!stick.x && !stick.y)) {
+        if (GameState.state.mode === 'lane') {
+          LaneRunner.setKey('KeyA', false);
+          LaneRunner.setKey('KeyD', false);
+        }
+        return;
+      }
+
+      const mode = GameState.state.mode;
+      if (mode === 'lane') {
+        LaneRunner.setKey('KeyA', stick.x < -0.18);
+        LaneRunner.setKey('KeyD', stick.x > 0.18);
+      } else if (mode === 'baseDefense') {
+        if (hooks.isTouchUnitMoveMode && hooks.isTouchUnitMoveMode()) {
+          BaseDefense.moveSelectedByVector(stick.x, stick.y, dt);
+        } else {
+          BaseDefense.panByWheel(-stick.x * 300 * dt, -stick.y * 300 * dt);
+        }
+      } else if (mode === 'explore') {
+        BuildingExplore.moveSelectedByVector(stick.x, stick.y, dt);
+      }
+    }
+
+    if (state.pressed.includes(1) && (mode === 'baseDefense' || mode === 'explore')) {
+      const input = mode === 'baseDefense' ? BaseDefense : BuildingExplore;
+      input.onMouseDown(gamepadCursor.x, gamepadCursor.y, 2);
+    }
+    if (mode === 'lane' && state.pressed.includes(3)) LaneRunner.activateOverdrive();
+    if (mode === 'baseDefense') {
+      if (state.pressed.includes(3)) BaseDefense.startWave();
+      if (state.pressed.includes(4)) BaseDefense.triggerSkill(1);
+      if (state.pressed.includes(5)) BaseDefense.triggerSkill(2);
+      if (state.pressed.includes(6)) BaseDefense.triggerSkill(3);
+    }
+    if (mode === 'explore') {
+      if (state.pressed.includes(2)) BuildingExplore.throwGrenade();
+      if (state.pressed.includes(3)) BuildingExplore.deployMiniTurret();
+    }
+  }
 
   function getStageContext(scene) {
     if (!stageTex) {
@@ -45,6 +138,7 @@ window.PhaserApp = (() => {
     create() {
       getStageContext(this);
       this.add.image(WIDTH / 2, HEIGHT / 2, STAGE_KEY).setOrigin(0.5);
+      this.gamepadCursor = this.add.graphics().setDepth(10000);
 
       this.input.on('pointermove', (p) => {
         if (GameState.state.mode === 'map' && !hooks.isModalOpen()) {
@@ -61,6 +155,8 @@ window.PhaserApp = (() => {
     }
     update(time, delta) {
       const dt = Math.min(0.05, delta / 1000);
+      processGamepad(this, dt);
+      processTouchInput(dt);
       const t = time / 1000;
       const ctx = getStageContext(this);
       CityMap.update(dt);
@@ -77,6 +173,7 @@ window.PhaserApp = (() => {
     create() {
       getStageContext(this);
       this.add.image(WIDTH / 2, HEIGHT / 2, STAGE_KEY).setOrigin(0.5);
+      this.gamepadCursor = this.add.graphics().setDepth(10000);
 
       this.input.on('pointerdown', (p) => {
         if (hooks.isModalOpen()) return;
@@ -113,6 +210,8 @@ window.PhaserApp = (() => {
     }
     update(time, delta) {
       const dt = Math.min(0.05, delta / 1000);
+      processGamepad(this, dt);
+      processTouchInput(dt);
       const t = time / 1000;
       const ctx = getStageContext(this);
       BaseDefense.update(dt);
@@ -129,6 +228,7 @@ window.PhaserApp = (() => {
     create() {
       getStageContext(this);
       this.add.image(WIDTH / 2, HEIGHT / 2, STAGE_KEY).setOrigin(0.5);
+      this.gamepadCursor = this.add.graphics().setDepth(10000);
 
       this.input.on('pointermove', (p) => {
         if (hooks.isModalOpen()) return;
@@ -141,6 +241,8 @@ window.PhaserApp = (() => {
     }
     update(time, delta) {
       const dt = Math.min(0.05, delta / 1000);
+      processGamepad(this, dt);
+      processTouchInput(dt);
       const t = time / 1000;
       const ctx = getStageContext(this);
       LaneRunner.update(dt);
@@ -157,6 +259,7 @@ window.PhaserApp = (() => {
     create() {
       getStageContext(this);
       this.add.image(WIDTH / 2, HEIGHT / 2, STAGE_KEY).setOrigin(0.5);
+      this.gamepadCursor = this.add.graphics().setDepth(10000);
 
       this.input.on('pointerdown', (p) => {
         if (hooks.isModalOpen()) return;
@@ -180,6 +283,8 @@ window.PhaserApp = (() => {
     }
     update(time, delta) {
       const dt = Math.min(0.05, delta / 1000);
+      processGamepad(this, dt);
+      processTouchInput(dt);
       const t = time / 1000;
       const ctx = getStageContext(this);
       BuildingExplore.update(dt);

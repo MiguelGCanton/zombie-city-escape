@@ -2,10 +2,10 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>ÉXODO Z — Escape de la Ciudad</title>
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="style.css?v=phaser4c" />
+  <link rel="stylesheet" href="style.css?v=adaptive-input-3" />
 </head>
 <body>
   <div id="app">
@@ -71,6 +71,22 @@
     <!-- Main Game Stage (Phaser 4 WebGL/Canvas Container) -->
     <main id="stage">
       <div id="phaser-container"></div>
+      <div id="touch-controls" class="touch-controls hidden" aria-label="Controles táctiles">
+        <div id="touch-joystick" class="touch-joystick" role="application" aria-label="Joystick táctil: mover cámara, tropas o carril según el modo">
+          <div class="touch-joystick-ring">
+            <div id="touch-joystick-knob" class="touch-joystick-knob"></div>
+          </div>
+        </div>
+        <div class="touch-actions">
+          <button type="button" id="touch-select-all" class="hidden">👥 Todo</button>
+          <button type="button" id="touch-move-mode" class="hidden" aria-pressed="false">🕹️ Cámara</button>
+          <button type="button" id="touch-wave" class="hidden">▶ Oleada</button>
+          <button type="button" id="touch-skill" class="hidden">⚡ Habilidad</button>
+          <button type="button" id="touch-grenade" class="hidden">💣 Granada</button>
+          <button type="button" id="touch-turret" class="hidden">🔫 Torreta</button>
+          <button type="button" id="touch-overdrive" class="hidden">⚡ Overdrive</button>
+        </div>
+      </div>
 
       <!-- Title Screen Overlay -->
       <div id="screen-title" class="overlay">
@@ -180,7 +196,7 @@
       <!-- Lane Runner HUD Overlay -->
       <div id="lane-bar" class="bottom-bar hidden">
         <div class="lane-controls-hint">
-          <span>🎮 <b>Mouse / Táctil</b> o <b>A/D/Flechas</b></span>
+          <span>🎮 <b>Joystick táctil / Ratón / Mando</b> o <b>A/D/Flechas</b></span>
           <span id="lane-weapon-info" class="pill">🔫 Rifle Estándar</span>
           <span id="lane-combo-pill" class="pill combo-pill">🔥 ×1.0</span>
           <button id="btn-lane-overdrive" class="btn-secondary lane-od-btn" title="Pulsa Espacio al 100% para activar Overdrive">⚡ 0% [Espacio]</button>
@@ -233,7 +249,8 @@
   <script src="js/baseDefenseData.js?v=phaser4g"></script>
   <script src="js/baseDefenseRenderer.js?v=phaser4i"></script>
   <script src="js/baseDefense.js?v=phaser4g"></script>
-  <script src="js/phaserApp.js?v=phaser4d"></script>
-  <script src="js/main.js?v=phaser4g"></script>
+  <script src="js/inputControls.js?v=adaptive-input-1"></script>
+  <script src="js/phaserApp.js?v=adaptive-input-2"></script>
+  <script src="js/main.js?v=adaptive-input-2"></script>
 </body>
 </html>

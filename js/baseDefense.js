@@ -813,6 +813,31 @@
     return true;
   }
 
+  function moveSelectedByVector(x, y, dt) {
+    const selected = [
+      ...soldiers.filter(unit => unit.selected),
+      ...vehicles.filter(vehicle => vehicle.selected)
+    ];
+    if (!selected.length || (!x && !y)) return false;
+
+    const scale = 200 * dt;
+    const origin = screenToWorldElev(CAM_CENTER_X, CAM_CENTER_Y);
+    const destination = screenToWorldElev(CAM_CENTER_X + x * scale, CAM_CENTER_Y + y * scale);
+    const dx = destination.wx - origin.wx;
+    const dy = destination.wy - origin.wy;
+    selected.forEach(unit => {
+      unit.boardTarget = null;
+      if (unit.unitType) {
+        unit.autoMode = false;
+        unit.activityText = 'En modo manual. Activa Auto para retomar mi rol.';
+      }
+      const target = clampToPlayable(unit.targetX + dx, unit.targetY + dy, unit.unitType ? 18 : 22);
+      unit.targetX = target.x;
+      unit.targetY = target.y;
+    });
+    return true;
+  }
+
   function repairBaseNow() {
     const base = activeBase();
     const wearEff = GameState.getWearEffects ? GameState.getWearEffects(base.id) : { repairCostMult: 1 };
@@ -2693,7 +2718,7 @@
     getSelectedTool: () => selectedTool,
     getPadSitesForTest: () => padSites,
     setKey, panByWheel, adjustZoom, toggleZoom, worldToScreenElev, screenToWorldElev,
-    toggleUnitAuto, focusUnit, getUnitCardsData,
+    toggleUnitAuto, focusUnit, getUnitCardsData, moveSelectedByVector,
     onMouseDown, onMouseMove, onMouseUp, onClick, update, render,
     getSimulationSnapshot,
     getCameraForTest: () => ({ camX, camY, camZoom }),

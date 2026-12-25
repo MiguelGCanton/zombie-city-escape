@@ -309,6 +309,18 @@
     return true;
   }
 
+  function moveSelectedByVector(x, y, dt) {
+    if (!active || (!x && !y)) return false;
+    const step = 2.2 * dt;
+    const dx = x * step;
+    const dy = y * step;
+    units.filter(unit => unit.selected).forEach(unit => {
+      unit.targetGx = Math.max(0.7, Math.min(GRID - 0.7, unit.targetGx + dx));
+      unit.targetGy = Math.max(0.7, Math.min(GRID - 0.7, unit.targetGy + dy));
+    });
+    return true;
+  }
+
   function detonateBarrel(b) {
     if (!b || !b.intact) return;
     b.intact = false;
@@ -1097,7 +1109,7 @@
   }
 
   return {
-    start, selectMemberById, selectAll, deployMiniTurret, throwGrenade, sacrificeEscape,
+    start, selectMemberById, selectAll, moveSelectedByVector, deployMiniTurret, throwGrenade, sacrificeEscape,
     onMouseDown, onMouseMove, onMouseUp, onClick, update, render,
     getRoomIndex: () => 1, getTotalRooms: () => 1, getGrenades: () => grenades
   };

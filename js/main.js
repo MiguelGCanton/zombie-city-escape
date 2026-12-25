@@ -63,8 +63,110 @@
   const btnSkillEmp = document.getElementById('btn-skill-emp');
   const btnSkillFlare = document.getElementById('btn-skill-flare');
   const btnTdRepairNow = document.getElementById('btn-td-repair-now');
+  const touchControls = document.getElementById('touch-controls');
+  const touchJoystick = document.getElementById('touch-joystick');
+  const touchJoystickKnob = document.getElementById('touch-joystick-knob');
+  const touchMoveModeButton = document.getElementById('touch-move-mode');
+  let touchJoystickPointerId = null;
+  let touchStick = { x: 0, y: 0 };
+  let touchUnitMoveMode = false;
 
   let currentModalDismissible = false;
+
+  function updateTouchControls(mode) {
+    if (!touchControls) return;
+    const enabled = !!(window.InputControls && InputControls.isTouchDevice(window) && mode !== 'title' && mode !== 'map');
+    touchControls.classList.toggle('hidden', !enabled);
+    document.body.classList.toggle('touch-input', enabled);
+    document.body.dataset.gameMode = mode;
+    const visibility = {
+      'touch-select-all': mode === 'baseDefense' || mode === 'explore',
+      'touch-move-mode': mode === 'baseDefense',
+      'touch-wave': mode === 'baseDefense',
+      'touch-skill': mode === 'baseDefense',
+      'touch-grenade': mode === 'explore',
+      'touch-turret': mode === 'explore',
+      'touch-overdrive': mode === 'lane'
+    };
+    Object.entries(visibility).forEach(([id, visible]) => {
+      const button = document.getElementById(id);
+      if (button) button.classList.toggle('hidden', !enabled || !visible);
+    });
+    const joystick = touchControls.querySelector('.touch-joystick');
+    if (joystick) joystick.classList.toggle('hidden', !enabled);
+    touchStick = { x: 0, y: 0 };
+    touchUnitMoveMode = false;
+    if (touchMoveModeButton) {
+      touchMoveModeButton.classList.remove('active');
+      touchMoveModeButton.setAttribute('aria-pressed', 'false');
+      touchMoveModeButton.textContent = '🕹️ Cámara';
+    }
+  }
+
+  function updateTouchStick(event) {
+    const rect = touchJoystick.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const radius = rect.width * 0.34;
+    let dx = event.clientX - centerX;
+    let dy = event.clientY - centerY;
+    const distance = Math.hypot(dx, dy);
+    if (distance > radius) {
+      dx = dx / distance * radius;
+      dy = dy / distance * radius;
+    }
+    touchStick = { x: dx / radius, y: dy / radius };
+    touchJoystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  }
+
+  function releaseTouchStick(event) {
+    if (event && touchJoystickPointerId !== event.pointerId) return;
+    touchJoystickPointerId = null;
+    touchStick = { x: 0, y: 0 };
+    touchJoystickKnob.style.transform = 'translate(0, 0)';
+  }
+
+  function handleGamepadInput(input) {
+    if (!input.connected) return false;
+    const openOverlay = document.querySelector('.overlay:not(.hidden)');
+    const mode = GameState.state.mode;
+    const activeBarId = {
+      map: 'map-bar',
+      baseDefense: 'td-bar',
+      lane: 'lane-bar',
+      explore: 'explore-bar'
+    }[mode];
+    const buttonRoot = openOverlay || (activeBarId && document.getElementById(activeBarId));
+    if (!buttonRoot) return false;
+    const buttons = [...buttonRoot.querySelectorAll('button:not([disabled])')]
+      .filter(button => button.getClientRects().length > 0);
+    if (buttons.length === 0) return !!openOverlay;
+
+    if ((Math.abs(input.moveX) > 0.18 || Math.abs(input.moveY) > 0.18)
+      && buttons.includes(document.activeElement)) {
+      document.activeElement.blur();
+    }
+
+    if (input.directions.length > 0) {
+      const activeIndex = buttons.indexOf(document.activeElement);
+      const step = input.directions.some(direction => direction === 'right' || direction === 'down') ? 1 : -1;
+      const nextIndex = activeIndex < 0
+        ? (step > 0 ? 0 : buttons.length - 1)
+        : (activeIndex + step + buttons.length) % buttons.length;
+      buttons[nextIndex].focus({ preventScroll: true });
+    }
+
+    if (input.pressed.includes(0) && (openOverlay || buttons.includes(document.activeElement))) {
+      const target = buttons.includes(document.activeElement) ? document.activeElement : buttons[0];
+      target.click();
+      return true;
+    } else if (input.pressed.includes(1)) {
+      if (openOverlay === modalBackdrop && currentModalDismissible) hideModal();
+      else if (openOverlay === screenBaseSelect && btnBaseSelectBack) btnBaseSelectBack.click();
+      return !!openOverlay;
+    }
+    return !!openOverlay;
+  }
 
   function getCampaignAct(day) {
     if (day <= 10) return { num: 1, name: 'El Brote Inicial' };
@@ -301,6 +403,7 @@
 
   function setMode(mode) {
     GameState.state.mode = mode;
+    updateTouchControls(mode);
     hud.classList.toggle('hidden', mode === 'title');
     screenTitle.classList.toggle('hidden', mode !== 'title');
     if (screenBaseSelect && mode !== 'title') screenBaseSelect.classList.add('hidden');
@@ -1175,6 +1278,54 @@
     updateHUD();
   });
 
+  if (touchJoystick) {
+    touchJoystick.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      if (touchJoystickPointerId !== null) return;
+      touchJoystickPointerId = event.pointerId;
+      touchJoystick.setPointerCapture(event.pointerId);
+      updateTouchStick(event);
+    });
+    touchJoystick.addEventListener('pointermove', event => {
+      if (touchJoystickPointerId === event.pointerId) updateTouchStick(event);
+    });
+    touchJoystick.addEventListener('pointerup', releaseTouchStick);
+    touchJoystick.addEventListener('pointercancel', releaseTouchStick);
+    touchJoystick.addEventListener('lostpointercapture', releaseTouchStick);
+  }
+  window.addEventListener('blur', () => {
+    releaseTouchStick();
+  });
+  if (touchMoveModeButton) {
+    touchMoveModeButton.addEventListener('click', () => {
+      touchUnitMoveMode = !touchUnitMoveMode;
+      touchMoveModeButton.classList.toggle('active', touchUnitMoveMode);
+      touchMoveModeButton.setAttribute('aria-pressed', String(touchUnitMoveMode));
+      touchMoveModeButton.textContent = touchUnitMoveMode ? '👥 Tropas' : '🕹️ Cámara';
+    });
+  }
+  document.getElementById('touch-select-all').addEventListener('click', () => {
+    if (GameState.state.mode === 'baseDefense') BaseDefense.selectAllUnits();
+    if (GameState.state.mode === 'explore') BuildingExplore.selectAll();
+  });
+  document.getElementById('touch-wave').addEventListener('click', () => BaseDefense.startWave());
+  document.getElementById('touch-skill').addEventListener('click', () => {
+    BaseDefense.triggerSkill(1);
+    updateHUD();
+  });
+  document.getElementById('touch-grenade').addEventListener('click', () => {
+    BuildingExplore.throwGrenade();
+    updateHUD();
+  });
+  document.getElementById('touch-turret').addEventListener('click', () => {
+    BuildingExplore.deployMiniTurret();
+    updateHUD();
+  });
+  document.getElementById('touch-overdrive').addEventListener('click', () => {
+    LaneRunner.activateOverdrive();
+    updateHUD();
+  });
+
   window.addEventListener('keydown', (e) => {
     const modalOpen = !modalBackdrop.classList.contains('hidden');
     if (e.key === 'Escape') {
@@ -1237,6 +1388,9 @@
   if (window.PhaserApp) {
     PhaserApp.init({
       isModalOpen: () => !modalBackdrop.classList.contains('hidden') || (screenBaseSelect && !screenBaseSelect.classList.contains('hidden')),
+      getTouchStick: () => touchStick,
+      isTouchUnitMoveMode: () => touchUnitMoveMode,
+      onGamepadInput: handleGamepadInput,
       onHudTick: () => {
         const mode = GameState.state.mode;
         if (mode === 'map') updateMapBar();
