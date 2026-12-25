@@ -1357,14 +1357,40 @@ button:focus-visible {
 }
 
 @media (max-width: 760px), (max-height: 520px) and (pointer: coarse) {
-  #hud {
+  #stage {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    flex: none;
+    z-index: 0;
+  }
+
+  #phaser-container {
+    position: absolute;
+    inset: 0;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    place-items: center;
+  }
+
+  #phaser-container canvas {
+    margin: 0 !important;
+  }
+
+  #hud {
+    position: fixed;
+    top: max(env(safe-area-inset-top), calc(50dvh - min(31.25vw, 50dvh)));
+    left: 0;
+    right: 0;
+    display: grid;
+    grid-template-columns: repeat(13, minmax(0, 1fr));
     align-items: stretch;
-    gap: 3px;
+    gap: 2px;
     width: 100%;
-    padding: 4px max(5px, env(safe-area-inset-left)) 5px;
+    padding: 2px max(4px, env(safe-area-inset-left)) 3px;
     overflow: hidden;
+    background: rgba(15, 20, 30, 0.9);
+    backdrop-filter: blur(3px);
   }
 
   .hud-left, .hud-right {
@@ -1374,38 +1400,38 @@ button:focus-visible {
   .hud-badge, .hud-stat, .escape-progress, #hud .icon-btn {
     min-width: 0;
     width: 100%;
-    min-height: 29px;
+    min-height: 30px;
+    height: 30px;
     justify-content: center;
   }
 
   .day-badge {
     gap: 2px;
-    padding: 3px;
+    padding: 2px;
   }
 
   .day-badge .label {
-    font-size: 8px;
-    letter-spacing: 0;
+    display: none;
   }
 
   .day-badge .val {
-    font-size: 11px;
+    font-size: 9px;
   }
 
   .hud-stat {
-    gap: 3px;
-    padding: 3px 2px;
-    border-radius: 6px;
-    font-size: 10px;
+    gap: 1px;
+    padding: 2px 1px;
+    border-radius: 5px;
+    font-size: 8px;
   }
 
   .hud-stat .icon {
-    font-size: 11px;
+    font-size: 9px;
   }
 
   .hud-stat .val {
     min-width: 0;
-    font-size: 10px;
+    font-size: 8px;
     white-space: nowrap;
   }
 
@@ -1414,11 +1440,16 @@ button:focus-visible {
     display: none;
   }
 
+  .hud-basehp-stat .icon {
+    display: none;
+  }
+
   .escape-progress {
-    grid-column: span 3;
-    gap: 3px;
-    padding: 3px 4px;
-    font-size: 9px;
+    grid-column: 10 / span 2;
+    grid-row: 1;
+    gap: 1px;
+    padding: 2px;
+    font-size: 8px;
   }
 
   .escape-label {
@@ -1431,16 +1462,20 @@ button:focus-visible {
   }
 
   #hud .icon-btn {
-    max-width: 38px;
-    min-height: 29px;
-    height: 29px;
+    max-width: 34px;
+    min-height: 30px;
+    height: 30px;
     justify-self: center;
     padding: 0;
     font-size: 14px;
   }
 
+  #hud #btn-fullscreen { grid-column: 12; grid-row: 1; }
+  #hud #btn-mute { grid-column: 13; grid-row: 1; }
+
   .bottom-bar {
-    max-height: 36dvh;
+    bottom: max(env(safe-area-inset-bottom), calc(50dvh - min(31.25vw, 50dvh)));
+    max-height: 34vw;
     overflow-y: auto;
     overflow-x: hidden;
     padding: 6px max(7px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-bottom));
@@ -1462,14 +1497,14 @@ button:focus-visible {
     white-space: normal;
     line-height: 1.15;
   }
-  .td-direct-bar { max-height: 43dvh; overflow-y: auto; }
+  .td-direct-bar { max-height: 34vw; overflow-y: auto; }
   .td-direct-row { flex-wrap: wrap; justify-content: flex-start; }
   .td-direct-bar .td-panel { flex-wrap: wrap; min-width: 0; }
   .td-actions, .explore-actions { flex-wrap: wrap; min-width: 0; }
   .td-actions button, .explore-actions button { flex: 1 1 auto; }
   .lane-controls-hint, .explore-info { flex-wrap: wrap; }
   #td-unit-cards { display: none !important; }
-  #explore-bar { max-height: 32dvh; }
+  #explore-bar { max-height: 30vw; }
   .explore-top-row { flex-wrap: wrap; }
   .squad-strip { max-width: 100%; }
   .touch-controls { gap: 6px; }
@@ -1478,8 +1513,13 @@ button:focus-visible {
   .touch-joystick-knob { width: 48px; height: 48px; }
   .touch-actions { max-width: 50vw; }
   .touch-controls button { min-width: 44px; min-height: 44px; padding: 6px 8px; }
-  body[data-game-mode="baseDefense"] .touch-controls { bottom: calc(42vh + env(safe-area-inset-bottom)); }
-  body[data-game-mode="explore"] .touch-controls { bottom: calc(33vh + env(safe-area-inset-bottom)); }
+  .touch-controls { bottom: max(env(safe-area-inset-bottom), calc(50dvh - min(31.25vw, 50dvh) + 6px)); }
+  body[data-game-mode="baseDefense"] .touch-controls {
+    bottom: calc(max(env(safe-area-inset-bottom), calc(50dvh - min(31.25vw, 50dvh))) + 34vw + 4px);
+  }
+  body[data-game-mode="explore"] .touch-controls {
+    bottom: calc(max(env(safe-area-inset-bottom), calc(50dvh - min(31.25vw, 50dvh))) + 30vw + 4px);
+  }
 
   .overlay { align-items: flex-start; padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)); }
   .title-card { width: 100%; padding: 15px 12px; border-radius: 12px; }
@@ -1498,8 +1538,11 @@ button:focus-visible {
 }
 
 @media (max-width: 380px) {
-  #hud { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .escape-progress { grid-column: span 2; }
+  #hud { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .escape-progress, #hud #btn-fullscreen, #hud #btn-mute {
+    grid-column: auto;
+    grid-row: auto;
+  }
   #hud .icon-btn { max-width: 100%; }
   .touch-joystick { width: 112px; height: 112px; flex-basis: 112px; }
   .touch-joystick-ring { width: 96px; height: 96px; }
