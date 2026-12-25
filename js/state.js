@@ -307,6 +307,9 @@
     rescued: false,
     roster: [],
     survivors: 4,
+    unlockedVehicles: ['pickup'],
+    selectedTravelVehicleId: 'pickup',
+    travelVehicleHp: 180,
     energy: 100,
     maxEnergy: 100,
     food: 20,
@@ -352,6 +355,7 @@
       cryoLevel: 0,
       magnetLevel: 0,
       medicAuraLevel: 0,
+      radioactiveSkinLevel: 0,
       bonusBaseHp: 0,
       pickedCount: 0
     };
@@ -396,6 +400,24 @@
     const [removed] = state.roster.splice(idx, 1);
     syncSurvivorCount();
     return removed;
+  }
+
+  function removeRosterMember(memberId) {
+    if (!Number.isFinite(Number(memberId))) return null;
+    const idx = state.roster.findIndex(member => member.id === Number(memberId));
+    if (idx < 0) return null;
+    const [removed] = state.roster.splice(idx, 1);
+    syncSurvivorCount();
+    return removed;
+  }
+
+  function getRosterMember(memberId) {
+    return state.roster.find(member => member.id === Number(memberId)) || null;
+  }
+
+  function adjustMorale(amount) {
+    state.morale = Math.max(0, Math.min(100, Math.round(state.morale + Number(amount || 0))));
+    return state.morale;
   }
 
   function getWearEffects(baseId = state.currentBaseId) {
@@ -511,6 +533,9 @@
     state.fuel = 12;
     state.parts = 0;
     state.morale = 80;
+    state.unlockedVehicles = ['pickup'];
+    state.selectedTravelVehicleId = 'pickup';
+    state.travelVehicleHp = 180;
     state.weather = 'clear';
     state.dayBossAmbushUsed = false;
 
@@ -978,6 +1003,9 @@
         relocatedToday: !!state.relocatedToday,
         nextNightModifiers: { ...(state.nextNightModifiers || { turretRateMult: 1, xpMult: 1, zombieSpeedMult: 1 }) },
         rescued: !!state.rescued,
+        unlockedVehicles: [...(state.unlockedVehicles || ['pickup'])],
+        selectedTravelVehicleId: state.selectedTravelVehicleId || 'pickup',
+        travelVehicleHp: Number.isFinite(state.travelVehicleHp) ? state.travelVehicleHp : 180,
         energy: state.energy,
         maxEnergy: state.maxEnergy,
         food: state.food,
@@ -1068,6 +1096,11 @@
     state.relocatedToday = !!dto.relocatedToday;
     state.nextNightModifiers = dto.nextNightModifiers || { turretRateMult: 1, xpMult: 1, zombieSpeedMult: 1 };
     state.rescued = !!dto.rescued;
+    state.unlockedVehicles = Array.isArray(dto.unlockedVehicles) && dto.unlockedVehicles.length > 0
+      ? [...dto.unlockedVehicles]
+      : ['pickup'];
+    state.selectedTravelVehicleId = dto.selectedTravelVehicleId || 'pickup';
+    state.travelVehicleHp = Number.isFinite(dto.travelVehicleHp) ? dto.travelVehicleHp : 180;
 
     state.energy = Number.isFinite(dto.energy) ? dto.energy : 100;
     state.maxEnergy = Number.isFinite(dto.maxEnergy) ? dto.maxEnergy : 100;
@@ -1167,6 +1200,9 @@
     reset,
     addSurvivor,
     removeOneSurvivor,
+    removeRosterMember,
+    getRosterMember,
+    adjustMorale,
     grantXp,
     grantTeamXp,
     syncSurvivorCount,

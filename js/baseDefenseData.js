@@ -19,16 +19,17 @@
     sniper: { name: 'Francotirador', cost: 55, range: 980, rate: 1.65, dmg: 115, color: '#38bdf8' },
     flame:  { name: 'Lanzallamas',   cost: 65, range: 280, rate: 0.20, dmg: 7,   color: '#fb923c', splash: 115, ignites: true },
     tesla:  { name: 'Bobina Tesla',  cost: 75, range: 310, rate: 0.58, dmg: 18,  color: '#818cf8', chain: 5, slow: 0.48 },
-    aa:     { name: 'Antiaéreo SAM', cost: 50, range: 640, rate: 0.48, dmg: 34,  color: '#e879f9', antiAirOnly: true }
+    aa:     { name: 'Antiaéreo SAM', cost: 50, range: 640, rate: 0.48, dmg: 34,  color: '#e879f9', antiAirOnly: true },
+    lamp:   { name: 'Reflector de Arco', cost: 20, range: 380, rate: 1.0, dmg: 0, color: '#fef08a', lightRadius: 380, infrastructure: true }
   };
 
   const UNIT_DEFS = {
     civilian:    { name: 'Persona',       cost: 15, hp: 50,  speed: 78,  range: 0,   rate: 1.0,  dmg: 0,  color: '#cbd5e1' },
-    rifleman:    { name: 'Fusilero',      cost: 15, hp: 72,  speed: 75,  range: 195, rate: 0.34, dmg: 15, color: '#fde047', safeDist: 125 },
-    pyro:        { name: 'Piromaniaco',   cost: 25, hp: 92,  speed: 66,  range: 135, rate: 0.22, dmg: 11, color: '#fb923c', splash: 48, ignoresCover: true, safeDist: 85 },
-    heavysniper: { name: 'Francotirador', cost: 30, hp: 60,  speed: 64,  range: 310, rate: 1.0,  dmg: 50, color: '#38bdf8', safeDist: 175 },
-    grenadier:   { name: 'Granadero',     cost: 35, hp: 82,  speed: 62,  range: 235, rate: 1.15, dmg: 38, color: '#fca5a5', splash: 60, ignoresCover: true, safeDist: 145 },
-    tank_melee:  { name: 'Tanque Escudo', cost: 25, hp: 210, speed: 68,  range: 36,  rate: 0.65, dmg: 28, color: '#facc15', melee: true, tauntRadius: 165, armor: 0.35, splash: 38 },
+    rifleman:    { name: 'Fusilero',      cost: 15, hp: 72,  speed: 75,  range: 195, rate: 0.34, dmg: 10, color: '#fde047', safeDist: 125 },
+    pyro:        { name: 'Piromaniaco',   cost: 25, hp: 92,  speed: 66,  range: 135, rate: 0.50, dmg: 12, color: '#fb923c', splash: 48, ignoresCover: true, safeDist: 85 },
+    heavysniper: { name: 'Francotirador', cost: 30, hp: 60,  speed: 64,  range: 310, rate: 1.20, dmg: 35, color: '#38bdf8', safeDist: 175 },
+    grenadier:   { name: 'Granadero',     cost: 35, hp: 82,  speed: 62,  range: 235, rate: 1.35, dmg: 24, color: '#fca5a5', splash: 60, ignoresCover: true, safeDist: 145 },
+    tank_melee:  { name: 'Tanque Escudo', cost: 25, hp: 210, speed: 68,  range: 36,  rate: 0.90, dmg: 12, color: '#facc15', melee: true, tauntRadius: 165, armor: 0.35, splash: 38 },
     field_medic: { name: 'Médico Campo',  cost: 25, hp: 80,  speed: 74,  range: 170, rate: 0.60, dmg: 9,  color: '#34d399', healRadius: 115, healAmount: 18, healRate: 1.5, safeDist: 125 },
     scout:       { name: 'Explorador',    cost: 0,  hp: 62,  speed: 132, range: 175, rate: 0.24, dmg: 9,  color: '#22d3ee', isScout: true, gemRadiusMult: 2.5, safeDist: 115 },
     mechanic:    { name: 'Constructor',   cost: 20, hp: 90,  speed: 84,  range: 140, rate: 0.75, dmg: 7,  color: '#f59e0b', isMechanic: true, repairRadius: 185, repairAmount: 24, repairRate: 1.35, safeDist: 62 }
@@ -43,6 +44,11 @@
   };
 
   const VS_UPGRADE_POOL = [
+    {
+      id: 'radioactive_skin', icon: '☢️', title: 'Piel radioactiva',
+      desc: 'Tras matar un zombi, tus unidades brillan 15s y revelan alcance parcial.',
+      apply: (vs) => { vs.radioactiveSkinLevel = (vs.radioactiveSkinLevel || 0) + 1; }
+    },
     {
       id: 'speed', icon: '⚡', title: 'Botas Tácticas',
       desc: 'Soldados +15% velocidad de movimiento y +10% cadencia.',
@@ -221,6 +227,7 @@
   };
 
   const ENEMY_STATS = {
+    infected:    { hp: 75,  speed: 62, dmg: 8,  reward: 8,  xp: 6,  ranged: true, huntsCombat: true, prioritizeTurretsAndSoldiers: true },
     walker:      { hp: 12,  speed: 32, dmg: 2,  reward: 2,  xp: 2 },
     runner:      { hp: 9,   speed: 58, dmg: 2,  reward: 2,  xp: 2 },
     crawler:     { hp: 8,   speed: 54, dmg: 2,  reward: 2,  xp: 2 },

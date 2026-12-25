@@ -14,6 +14,7 @@ if (typeof globalThis.window === 'undefined') {
 const BaseMaps = require(path.join(JS_DIR, 'baseMaps.js'));
 const RunUniques = require(path.join(JS_DIR, 'runUniques.js'));
 const GameState = require(path.join(JS_DIR, 'state.js'));
+const BaseDefenseData = require(path.join(JS_DIR, 'baseDefenseData.js'));
 
 // Optional modules loaded once Milestone 3 lands; required lazily inside combat tests with clear errors.
 function loadBaseDefense() {
@@ -375,4 +376,60 @@ test('AC4: Multiple starts produce distinct unique elements and real modifier ga
   assert.equal(GameState.state.fieldRelicClaimed, true, 'fieldRelicClaimed must become true');
   const secondClaim = GameState.claimFieldRelic();
   assert.ok(!secondClaim || secondClaim.ok === false, 'Second claimFieldRelic must not succeed');
+});
+
+test('AC5: Fixed roster deployment, re-equipping, garrison, and night morale APIs are consistent', () => {
+  GameState.reset({ baseId: 'mountain', seed: 90909 });
+  const BaseDefense = loadBaseDefense();
+  BaseDefense.start({
+    onLevelUp: () => {},
+    onWaveComplete: () => {},
+    onBaseDestroyed: () => {}
+  });
+
+  const rosterSize = GameState.state.roster.length;
+  const cards = BaseDefense.getUnitCardsData();
+  assert.equal(cards.length, rosterSize, 'BaseDefense must deploy exactly one combat unit per roster member');
+  assert.ok(cards.every(card => Number.isFinite(card.memberId) && card.memberId > 0), 'Deployed units must retain memberId');
+
+  const beforeTrain = BaseDefense.getUnitCardsData().length;
+  assert.equal(BaseDefense.trainSoldier('mechanic'), true, 'Re-equipping an existing roster member must succeed');
+  assert.equal(BaseDefense.getUnitCardsData().length, beforeTrain, 'Train/re-equipping must not create population');
+
+  assert.ok(BaseDefense.garrisonSelectedIn('housing'), 'A selected roster unit can garrison housing');
+  assert.ok(BaseDefense.getGarrisonBuffs().housingRepair >= 0, 'Garrison buffs must be available');
+
+  assert.equal(typeof BaseDefense.getNightUnitDeaths(), 'number');
+  assert.equal(BaseDefense.getNightReport(), null, 'Night report is only produced after final wave');
+});
+
+test('AC6: Infectados, clima, vehículos y división exterior/interior are integrated', () => {
+  const infected = BaseDefenseData.ENEMY_STATS.infected;
+  assert.ok(infected.ranged && infected.huntsCombat && infected.prioritizeTurretsAndSoldiers);
+  assert.ok(BaseDefenseData.UNIT_DEFS.rifleman.dmg <= 12, 'Rifleman must remain below turret-equivalent DPS');
+  assert.ok(BaseDefenseData.TOWER_DEFS.lamp.lightRadius >= 380);
+  assert.ok(BaseDefenseData.VS_UPGRADE_POOL.some(upgrade => upgrade.id === 'radioactive_skin'));
+
+  GameState.reset({ baseId: 'mountain', seed: 60606 });
+  assert.deepEqual(GameState.state.unlockedVehicles, ['pickup']);
+  assert.equal(GameState.state.selectedTravelVehicleId, 'pickup');
+  assert.equal(GameState.state.travelVehicleHp, 180);
+
+  const LaneRunner = require(path.join(JS_DIR, 'laneRunner.js'));
+  LaneRunner.start({ danger: 1 }, { travelVehicleId: 'pickup', vehicleHp: 180 });
+  assert.equal(LaneRunner.getVehicleMaxHp(), 180);
+  assert.equal(LaneRunner.getVehicleHp(), 180);
+  assert.ok(LaneRunner.TRAVEL_VEHICLES.van.maxHp === 260);
+  assert.ok(LaneRunner.TRAVEL_VEHICLES.truck.slots >= 6);
+
+  const BuildingExplore = require(path.join(JS_DIR, 'buildingExplore.js'));
+  BuildingExplore.start(
+    { type: 'supermarket', danger: 1, loot: { food: 10, scrap: 10, fuel: 5, parts: 2 } },
+    { weaponKey: 'rifle', dmgBonus: 1, travelVehicleId: 'pickup', vehicleHp: 180, vehicleMaxHp: 180, lootCollected: { food: 0, scrap: 0, fuel: 0, parts: 0 } },
+    {}
+  );
+  const memberId = GameState.state.roster[0].id;
+  BuildingExplore.assignCrew(memberId, 'exterior');
+  assert.ok(BuildingExplore.getExteriorCrew().includes(memberId));
+  assert.equal(BuildingExplore.getVehicleHp(), 180);
 });

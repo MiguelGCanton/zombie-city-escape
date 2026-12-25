@@ -238,10 +238,15 @@
   let teslaProtoTimer = 4.5;
   let scrapEarned = 0;
   let dmgTaken = 0;
+  let nightUnitDeaths = 0;
+  let nightMoraleGain = 0;
+  let nightMoraleLoss = 0;
+  let nightReport = null;
   let onWaveComplete = null;
   let onBaseDestroyed = null;
   let onLevelUp = null;
   let dragBox = null;
+  let atmosphericLightningTimer = 12;
 
   function pointInRect(px, py, r) {
     return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
@@ -260,7 +265,7 @@
   function getTotalSoldiers() { return soldiers.length + vehicles.reduce((acc, v) => acc + v.passengers.length, 0); }
   function getMaxVehicles() { return Math.max(2, Math.floor(GameState.state.survivors / 2) + 1); }
 
-  function spawnUnitAtBase(unitType) {
+  function spawnUnitAtBase(unitType, memberId = null) {
     const def = UNIT_DEFS[unitType];
     const vs = GameState.state.vs;
     const base = activeBase();
@@ -269,6 +274,7 @@
     const maxHp = Math.round(def.hp * vs.hpMult);
     const u = {
       id: nextUid++, kind: 'soldier', unitType,
+      memberId: memberId,
       x: clamped.x, y: clamped.y, targetX: clamped.x, targetY: clamped.y,
       hp: maxHp, maxHp,
       speed: def.speed, range: def.range, rate: def.rate, dmg: def.dmg,
@@ -336,6 +342,11 @@
     teslaProtoTimer = 4.5;
     scrapEarned = 0;
     dmgTaken = 0;
+    atmosphericLightningTimer = 12;
+    nightUnitDeaths = 0;
+    nightMoraleGain = 0;
+    nightMoraleLoss = 0;
+    nightReport = null;
 
     const base = activeBase();
     // Center RTS tactical camera over the sprawling 4000x4000 village
@@ -374,7 +385,7 @@
     if (!GameState.state.baseVehicles) GameState.state.baseVehicles = [];
     soldiers = GameState.state.baseSoldiers;
     vehicles = GameState.state.baseVehicles;
-    structures = (base.structures || []).map(st => ({ ...st, hp: st.maxHp, destroyed: false, hitFlash: 0 }));
+    structures = (base.structures || []).map(st => ({ ...st, hp: st.maxHp, destroyed: false, hitFlash: 0, garrison: [] }));
     walls = (base.walls || []).map(wl => ({ ...wl, hp: wl.maxHp, destroyed: false, hitFlash: 0 }));
 
     const maxExistingId = Math.max(
@@ -402,8 +413,17 @@
       v.targetX = cl.x; v.targetY = cl.y;
     }
 
-    while (getTotalSoldiers() < GameState.state.survivors) {
-      spawnUnitAtBase('civilian');
+    const existingRosterIds = new Set([
+      ...soldiers.filter(u => Number.isFinite(u.memberId)).map(u => u.memberId),
+      ...vehicles.flatMap(v => (v.passengers || []).filter(p => Number.isFinite(p.memberId)).map(p => p.memberId))
+    ]);
+    for (const member of (GameState.state.roster || [])) {
+      if (existingRosterIds.has(member.id)) continue;
+      const u = spawnUnitAtBase('civilian', member.id);
+      u.memberId = member.id;
+      u.memberName = member.name;
+      u.memberLevel = member.level || 1;
+      u.memberRole = member.role;
     }
   }
 
@@ -505,6 +525,7 @@
       screamer: !!stats.screamer, summoner: !!stats.summoner, slammer: !!stats.slammer,
       isAlien: !!stats.isAlien, hovers: !!stats.hovers, airOnly: !!stats.airOnly, isShip: !!stats.isShip,
       huntsCombat: !!stats.huntsCombat,
+      prioritizeTurretsAndSoldiers: !!stats.prioritizeTurretsAndSoldiers,
       isRescueBoss,
       waypoint: pos.waypoint ? { x: pos.waypoint.x, y: pos.waypoint.y } : null,
       slowTimer: 0, stunTimer: 0, hasteTimer: 0, hitFlash: 0,
@@ -660,13 +681,23 @@
   }
 
   function trainSoldier(unitType) {
-    const type = unitType || 'civilian';
+    const type = unitType || 'rifleman';
     const def = UNIT_DEFS[type];
     if (!def) return false;
     const base = activeBase();
     const sp = worldToScreenElev(base.baseX, base.baseY);
-    if (getTotalSoldiers() >= getMaxSoldiers()) {
-      effects.push({ type: 'text', x: sp.x, y: sp.y - 48, text: `Límite de población (${getMaxSoldiers()}). ¡Salva más gente!`, color: '#fbbf24', life: 1.4 });
+    const selected = soldiers.filter(u => u.selected);
+    let u = (selected.length > 0 ? selected : soldiers).find(Boolean);
+    if (selected.length > 0) {
+      const compatible = soldiers.find(candidate =>
+        candidate !== selected[0] &&
+        !candidate.selected &&
+        (candidate.unitType === 'civilian' || candidate.unitType !== type)
+      );
+      if (compatible) u = compatible;
+    }
+    if (!u) {
+      effects.push({ type: 'text', x: sp.x, y: sp.y - 48, text: 'Selecciona una persona del roster', color: '#fbbf24', life: 1.4 });
       return false;
     }
     if (GameState.state.scrap < def.cost) {
@@ -674,11 +705,32 @@
       return false;
     }
     GameState.state.scrap -= def.cost;
-    const u = spawnUnitAtBase(type);
-    u.selected = true;
+    u.unitType = type;
+    u.maxHp = Math.round(def.hp * (GameState.state.vs.hpMult || 1));
+    u.hp = u.maxHp;
+    u.speed = def.speed;
+    u.range = def.range;
+    u.rate = def.rate;
+    u.dmg = def.dmg;
+    u.splash = def.splash || 0;
+    u.ignoresCover = !!def.ignoresCover;
+    u.color = def.color;
+    u.autoMode = true;
+    u.selected = false;
+    if (u.memberId != null) {
+      const unitToRole = {
+        rifleman: 'shooter',
+        mechanic: 'engineer',
+        scout: 'scavenger',
+        field_medic: 'medic',
+        grenadier: 'demolition'
+      };
+      const member = GameState.getRosterMember ? GameState.getRosterMember(u.memberId) : null;
+      if (member) member.role = unitToRole[type] || member.role;
+    }
     playSfx('build');
     const usp = worldToScreenElev(u.x, u.y);
-    effects.push({ type: 'text', x: usp.x, y: usp.y - 16, text: `+1 ${def.name}`, color: '#4ade80', life: 1.1 });
+    effects.push({ type: 'text', x: usp.x, y: usp.y - 16, text: `↻ ${def.name}`, color: '#4ade80', life: 1.1 });
     return true;
   }
 
@@ -722,6 +774,129 @@
     soldiers.forEach(u => u.selected = true);
     vehicles.forEach(v => v.selected = true);
     selectedTool = 'command';
+  }
+
+  function garrisonSelected(structureId) {
+    const target = structureId === 'base'
+      ? { id: 'base', name: 'Base Central', base: true, garrison: [], maxGarrison: 6 }
+      : structures.find(st => st.id === structureId);
+    if (!target || (!target.base && target.destroyed)) return false;
+    const selected = soldiers.filter(u => u.selected);
+    const candidates = selected.length > 0 ? selected : soldiers;
+    let moved = 0;
+    for (const u of candidates) {
+      if ((target.garrison || []).length >= (target.maxGarrison || (target.base ? 6 : 3))) break;
+      u.garrisonedIn = target.id;
+      u.garrisonTarget = target.id;
+      u.selected = false;
+      u.activityText = `Refugiado en ${target.name || 'Base Central'}`;
+      target.garrison.push(u);
+      moved++;
+    }
+    if (moved > 0) {
+      const sp = worldToScreenElev(target.base ? activeBase().baseX : target.x, target.base ? activeBase().baseY : target.y);
+      effects.push({ type: 'text', x: sp.x, y: sp.y - 22, text: `🏠 ${moved} refugiado(s)`, color: '#60a5fa', life: 1.2 });
+    }
+    return moved > 0;
+  }
+
+  function ungarrisonSelected(structureId = null) {
+    const targets = structureId
+      ? structures.filter(st => st.id === structureId)
+      : structures;
+    let moved = 0;
+    for (const u of soldiers) {
+      if (structureId && u.garrisonedIn !== structureId) continue;
+      if (!structureId && !u.garrisonedIn) continue;
+      u.garrisonedIn = null;
+      u.garrisonTarget = null;
+      u.selected = true;
+      u.activityText = 'Listo para defender la base';
+      moved++;
+    }
+    for (const st of targets) {
+      st.garrison = (st.garrison || []).filter(u => u.garrisonedIn);
+    }
+    return moved > 0;
+  }
+
+  function garrisonSelectedIn(structureId) { return garrisonSelected(structureId); }
+  function ungarrisonUnits(structureId = null) { return ungarrisonSelected(structureId); }
+
+  function getAliveDefendersCount() {
+    return soldiers.filter(u => u.hp > 0 && !u.garrisonedIn).length
+      + structures.reduce((sum, st) => sum + (st.garrison || []).filter(u => u.hp > 0).length, 0)
+      + vehicles.reduce((sum, v) => sum + (v.passengers || []).filter(p => p.hp > 0).length, 0);
+  }
+
+  function removeDefenderUnit(u) {
+    if (!u) return false;
+    nightUnitDeaths++;
+    if (u.memberId != null && GameState.removeRosterMember) {
+      GameState.removeRosterMember(u.memberId);
+    }
+    if (typeof createZombie === 'function') {
+      const infected = createZombie('infected', { x: u.x, y: u.y });
+      if (infected) zombies.push(infected);
+    }
+    if (u.garrisonedIn) {
+      for (const st of structures) {
+        if (st.garrison) st.garrison = st.garrison.filter(member => member !== u);
+      }
+    }
+    const sp = worldToScreenElev(u.x, u.y);
+    effects.push({
+      type: 'text', x: sp.x, y: sp.y - 22,
+      text: '☠️ Baja aliada', color: '#ef4444', life: 1.4
+    });
+    return true;
+  }
+
+  function getGarrisonBuffs() {
+    const counts = { power_plant: 0, granary: 0, depot: 0, housing: 0 };
+    for (const st of structures) {
+      if (!st.destroyed && counts[st.type] !== undefined) {
+        counts[st.type] = (st.garrison || []).length;
+      }
+    }
+    return {
+      damageMult: 1 + Math.min(3, counts.power_plant) * 0.15,
+      foodPerWave: counts.granary * 2,
+      scrapMult: 1 + counts.depot * 0.15,
+      turretWearReduction: counts.depot * 3,
+      housingRepair: counts.housing * 1.5,
+      moralesGuard: counts.housing * 2,
+      counts
+    };
+  }
+
+  function isPositionLit(x, y) {
+    const lampLit = GameState.state.baseTowers.some(tw =>
+      !tw.disabled && TOWER_DEFS[tw.type] && TOWER_DEFS[tw.type].lightRadius &&
+      Math.hypot((tw.x || 0) - x, (tw.y || 0) - y) <= TOWER_DEFS[tw.type].lightRadius
+    );
+    const flareLit = activeFlares.some(fl => Math.hypot(fl.x - x, fl.y - y) <= 110);
+    const skinLit = soldiers.some(u => u.glowTimer > 0 && Math.hypot(u.x - x, u.y - y) <= 170);
+    return lampLit || flareLit || skinLit;
+  }
+
+  function getFogMissChance(x, y) {
+    if (GameState.state.weather !== 'fog') return 0;
+    return isPositionLit(x, y) ? 0 : 0.35;
+  }
+
+  function triggerStormStrikeForTest() {
+    if (GameState.state.baseTowers.length === 0) return false;
+    const candidates = GameState.state.baseTowers.filter(tw => !tw.disabled && (tw.hp || 0) > 0);
+    if (candidates.length === 0) return false;
+    const tw = candidates[Math.floor(Math.random() * candidates.length)];
+    activeTelegraphs.push({
+      kind: 'lightning', x: tw.x, y: tw.y, rx: 28, ry: 18,
+      life: 1.8, maxLife: 1.8, progress: 0, label: '⚡ ¡Rayo!'
+    });
+    tw.hp = 0;
+    tw.disabled = true;
+    return true;
   }
 
   function boardOrUnloadSelected() {
@@ -1443,7 +1618,16 @@
     const medicAura = vs.medicAuraLevel || 0;
     for (let i = soldiers.length - 1; i >= 0; i--) {
       const u = soldiers[i];
-      if (u.hp <= 0) { soldiers.splice(i, 1); continue; }
+      if (u.hp <= 0) {
+        removeDefenderUnit(u);
+        soldiers.splice(i, 1);
+        continue;
+      }
+      u.glowTimer = Math.max(0, (u.glowTimer || 0) - dt);
+      if (u.garrisonedIn) {
+        u.hp = Math.min(u.maxHp, u.hp + getGarrisonBuffs().housingRepair * dt);
+        continue;
+      }
       if (medicAura > 0 && u.hp < u.maxHp) {
         u.hp = Math.min(u.maxHp, u.hp + 3.5 * medicAura * dt);
       }
@@ -1467,7 +1651,11 @@
       u.onVent = terr.onVent;
       if (terr.inAcid) {
         u.hp -= 4.5 * dt;
-        if (u.hp <= 0) { soldiers.splice(i, 1); continue; }
+        if (u.hp <= 0) {
+          removeDefenderUnit(u);
+          soldiers.splice(i, 1);
+          continue;
+        }
       }
 
       const inFlare = activeFlares.some(fl => Math.hypot(u.x - fl.x, u.y - fl.y) <= 110);
@@ -1481,11 +1669,8 @@
       if (u.unitType === 'scout') {
         if (u.autoMode && !u.boardTarget) {
           if (xpGems.length > 0) {
-            let bestGem = null, bestGD = 3600;
-            for (const g of xpGems) {
-              const gd = Math.hypot(g.x - u.x, g.y - u.y);
-              if (gd < bestGD) { bestGD = gd; bestGem = g; }
-            }
+            // Prioritize the newest drop; this makes recovery predictable under combat.
+            const bestGem = xpGems[xpGems.length - 1];
             if (bestGem) {
               u.targetX = bestGem.x;
               u.targetY = bestGem.y;
@@ -1750,6 +1935,18 @@
               const def = UNIT_DEFS[tile.targetType];
               u.unitType = tile.targetType;
               u.maxHp = Math.round(def.hp * vs.hpMult); u.hp = u.maxHp;
+              if (u.memberId != null && GameState.getRosterMember) {
+                const member = GameState.getRosterMember(u.memberId);
+                if (member) {
+                  member.role = ({
+                    rifleman: 'shooter',
+                    mechanic: 'engineer',
+                    scout: 'scavenger',
+                    field_medic: 'medic',
+                    grenadier: 'demolition'
+                  })[tile.targetType] || member.role;
+                }
+              }
               u.speed = def.speed; u.range = def.range; u.rate = def.rate; u.dmg = def.dmg;
               u.splash = def.splash || 0; u.ignoresCover = !!def.ignoresCover; u.color = def.color;
               u.convertingProgress = 0;
@@ -2305,6 +2502,11 @@
 
       if (z.hp <= 0) {
         const reward = Math.round(z.reward * vs.scrapMult * scrapModMult);
+        if ((vs.radioactiveSkinLevel || 0) > 0) {
+          for (const u of soldiers) {
+            u.glowTimer = Math.max(u.glowTimer || 0, 15);
+          }
+        }
         GameState.state.scrap += reward;
         scrapEarned += reward;
         GameState.state.zombiesKilled += 1;
@@ -2381,7 +2583,18 @@
       let targetStruct = null;
       let targetTower = null;
 
-      if (z.isAlien) {
+      if (z.prioritizeTurretsAndSoldiers) {
+        let bestCombatDist = 300;
+        for (const u of soldiers) {
+          const d = Math.hypot(u.x - z.x, u.y - z.y);
+          if (d < bestCombatDist) { bestCombatDist = d; aggroTarget = u; targetTower = null; aggroDist = d; }
+        }
+        for (const tw of GameState.state.baseTowers) {
+          if (tw.disabled || (tw.hp || 0) <= 0) continue;
+          const d = Math.hypot(tw.x - z.x, tw.y - z.y);
+          if (d < bestCombatDist) { bestCombatDist = d; targetTower = tw; aggroTarget = null; }
+        }
+      } else if (z.isAlien) {
         if (z.huntsCombat) {
           // Walking combat aliens hunt nearby Soldiers AND active Turrets!
           let bestCombatDist = 300;
@@ -2571,11 +2784,43 @@
     if (waveActive && spawnQueue.length === 0 && zombies.length === 0) {
       waveActive = false;
       GameState.state.energy = Math.min(GameState.state.maxEnergy, GameState.state.energy + 25);
+      const aliveDefenders = getAliveDefendersCount();
+      const moraleGain = Math.min(8, 1 + Math.floor(aliveDefenders * 0.75));
+      if (GameState.adjustMorale) GameState.adjustMorale(moraleGain);
+      else GameState.state.morale = Math.min(100, GameState.state.morale + moraleGain);
+      nightMoraleGain += moraleGain;
+      const buffs = getGarrisonBuffs();
+      if (buffs.foodPerWave > 0) {
+        GameState.state.food += buffs.foodPerWave;
+      }
+      if (buffs.scrapMult > 1) {
+        scrapEarned = Math.round(scrapEarned * buffs.scrapMult);
+      }
       if (currentWave < TOTAL_WAVES) {
         waveCountdown = 18;
         playSfx('gateGood');
-        effects.push({ type: 'text', x: 512, y: 120, text: `✅ Oleada ${currentWave}/${TOTAL_WAVES} superada! +25 ⚡ Energía`, color: '#4ade80', life: 2.2 });
+        effects.push({ type: 'text', x: 512, y: 120, text: `✅ Oleada ${currentWave}/${TOTAL_WAVES} superada! +${moraleGain} ❤️ Moral`, color: '#4ade80', life: 2.2 });
       } else {
+        nightMoraleLoss = Math.min(40, nightUnitDeaths * 10);
+        if (nightMoraleLoss > 0) {
+          if (GameState.adjustMorale) GameState.adjustMorale(-nightMoraleLoss);
+          else GameState.state.morale = Math.max(0, GameState.state.morale - nightMoraleLoss);
+        }
+        if (GameState.clampStats) GameState.clampStats();
+        nightReport = {
+          nightUnitDeaths,
+          moraleGain: nightMoraleGain,
+          moraleLoss: nightMoraleLoss,
+          finalMorale: GameState.state.morale
+        };
+        effects.push({
+          type: 'text', x: 512, y: 100,
+          text: nightMoraleLoss > 0
+            ? `−${nightMoraleLoss} ❤️ por ${nightUnitDeaths} baja(s) aliada(s)`
+            : `+${nightMoraleGain} ❤️ Moral ganada`,
+          color: nightMoraleLoss > 0 ? '#ef4444' : '#4ade80',
+          life: 2.6
+        });
         playSfx('victory');
         while (padSites.length > 0) {
           finalizePadSite(padSites.shift());
@@ -2674,6 +2919,9 @@
       const def = UNIT_DEFS[u.unitType] || { name: 'Unidad' };
       return {
         id: u.id,
+        memberId: u.memberId,
+        memberName: u.memberName,
+        memberRole: u.memberRole,
         unitType: u.unitType,
         icon: icons[u.unitType] || '🪖',
         name: def.name,
@@ -2689,6 +2937,14 @@
   return {
     start, setTool, repairBaseNow, trainSoldier, buildVehicle, selectAllUnits, boardOrUnloadSelected,
     startWave, sacrificeDecoy, triggerSkill, getSkillStates,
+    garrisonSelected, ungarrisonSelected, garrisonSelectedIn, ungarrisonUnits,
+    getAliveDefendersCount,
+    getGarrisonBuffs,
+    isPositionLit,
+    getFogMissChance,
+    triggerStormStrikeForTest,
+    getNightUnitDeaths: () => nightUnitDeaths,
+    getNightReport: () => nightReport,
     canPlaceCustomPad, orderCustomPadAt, getAllPads, startPadPlacementForUnit,
     getSelectedTool: () => selectedTool,
     getPadSitesForTest: () => padSites,
@@ -2703,6 +2959,7 @@
     }),
     spawnEnemyForTest: (type, pos) => { const e = createZombie(type, pos); zombies.push(e); return e; },
     getEnemiesForTest: () => zombies,
+    getXpGemsForTest: () => xpGems,
     getStructuresForTest: () => structures,
     getWallsForTest: () => walls,
     isReverseWave: () => isReverseWave,

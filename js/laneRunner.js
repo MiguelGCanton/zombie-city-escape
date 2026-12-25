@@ -24,6 +24,11 @@
     laser:   { name: '⚡ Cañón Láser',      rate: 0.20, dmg: 22, spread: 1, pierce: true,  color: '#38bdf8' }
   };
   const WEAPON_ORDER = ['rifle', 'shotgun', 'minigun', 'laser'];
+  const TRAVEL_VEHICLES = {
+    pickup: { id: 'pickup', name: 'Pickup Reforzada', maxHp: 180, slots: 4, unlocked: true },
+    van: { id: 'van', name: 'Furgón Blindado', maxHp: 260, slots: 5, unlocked: false },
+    truck: { id: 'truck', name: 'Camión Artillado', maxHp: 350, slots: 6, unlocked: false }
+  };
 
   let building = null;
   let playerX = 512;
@@ -58,6 +63,9 @@
   let bossAmbush = false;
   let bossSpawned = false;
   let gatekeeperSpawned = false;
+  let vehicleHp = 180;
+  let vehicleMaxHp = 180;
+  let selectedTravelVehicleId = 'pickup';
 
   function start(targetBuilding, cbs) {
     building = targetBuilding;
@@ -69,6 +77,10 @@
     playerX = 512;
     targetX = 512;
     keys = { left: false, right: false };
+    selectedTravelVehicleId = (cbs && cbs.travelVehicleId) || GameState.state.selectedTravelVehicleId || 'pickup';
+    const vehicleDef = TRAVEL_VEHICLES[selectedTravelVehicleId] || TRAVEL_VEHICLES.pickup;
+    vehicleMaxHp = vehicleDef.maxHp;
+    vehicleHp = (cbs && Number.isFinite(cbs.vehicleHp)) ? cbs.vehicleHp : (GameState.state.travelVehicleHp || vehicleMaxHp);
 
     // Squad scales with your total survivors!
     squadCount = Math.max(2, GameState.state.survivors);
@@ -367,6 +379,7 @@
   function failRun() {
     if (!active) return;
     active = false;
+    vehicleHp = Math.max(0, vehicleHp);
     AudioFX.gateBad();
     if (callbacks && callbacks.onFail) callbacks.onFail();
   }
@@ -590,11 +603,12 @@
         }
         const loss = br.isSupplyDrop ? 1 : 2;
         squadCount = Math.max(0, squadCount - loss);
+        vehicleHp = Math.max(0, vehicleHp - (br.isSupplyDrop ? 0 : 18));
         combo = Math.max(1.0, +(1 + (combo - 1) * 0.5).toFixed(2));
         AudioFX.explode();
         effects.push({ type: 'text', x: playerX, y: PLAYER_Y - 28, text: `−${loss} 👥 ¡Choque con barril!`, color: '#ef4444', life: 1 });
         barrels.splice(i, 1);
-        if (squadCount <= 0) { failRun(); return; }
+        if (squadCount <= 0 || vehicleHp <= 0) { failRun(); return; }
         continue;
       }
       if (br.y > 660) barrels.splice(i, 1);
@@ -886,6 +900,10 @@
     getCombo: () => combo,
     getOverdrive: () => overdrive,
     isOverdriveActive: () => overdriveTimer > 0,
-    getShield: () => tempShield
+    getShield: () => tempShield,
+    TRAVEL_VEHICLES,
+    getVehicleHp: () => vehicleHp,
+    getVehicleMaxHp: () => vehicleMaxHp,
+    getSelectedTravelVehicleId: () => selectedTravelVehicleId
   };
 });

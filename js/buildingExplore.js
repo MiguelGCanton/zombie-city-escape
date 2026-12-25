@@ -205,6 +205,11 @@
   let bonusCrate = null;
   let dragBox = null;
   let suppressNextClick = false;
+  let vehicleHp = 180;
+  let vehicleMaxHp = 180;
+  let selectedTravelVehicleId = 'pickup';
+  let exteriorCrew = [];
+  let interiorCrew = [];
 
   let weaponKey = 'rifle';
   let dmgBonus = 1.0;
@@ -235,6 +240,17 @@
     layout = MAP_LAYOUTS[targetBuilding.type] || MAP_LAYOUTS.supermarket;
     callbacks = cbs;
     active = true;
+    selectedTravelVehicleId = arrivalData && arrivalData.travelVehicleId
+      ? arrivalData.travelVehicleId
+      : (GameState.state.selectedTravelVehicleId || 'pickup');
+    vehicleMaxHp = arrivalData && Number.isFinite(arrivalData.vehicleMaxHp)
+      ? arrivalData.vehicleMaxHp
+      : (GameState.state.travelVehicleHp || 180);
+    vehicleHp = arrivalData && Number.isFinite(arrivalData.vehicleHp)
+      ? arrivalData.vehicleHp
+      : vehicleMaxHp;
+    exteriorCrew = [];
+    interiorCrew = (GameState.state.roster || []).map(member => member.id);
     bossAmbush = !!(arrivalData && arrivalData.bossAmbush);
     bossSpawned = false;
     weaponKey = arrivalData.weaponKey || 'rifle';
@@ -1099,6 +1115,18 @@
   return {
     start, selectMemberById, selectAll, deployMiniTurret, throwGrenade, sacrificeEscape,
     onMouseDown, onMouseMove, onMouseUp, onClick, update, render,
-    getRoomIndex: () => 1, getTotalRooms: () => 1, getGrenades: () => grenades
+    getRoomIndex: () => 1, getTotalRooms: () => 1, getGrenades: () => grenades,
+    assignCrew: (memberId, zone) => {
+      exteriorCrew = exteriorCrew.filter(id => id !== memberId);
+      interiorCrew = interiorCrew.filter(id => id !== memberId);
+      if (zone === 'exterior') exteriorCrew.push(memberId);
+      else interiorCrew.push(memberId);
+      return true;
+    },
+    getExteriorCrew: () => [...exteriorCrew],
+    getInteriorCrew: () => [...interiorCrew],
+    getVehicleHp: () => vehicleHp,
+    getVehicleMaxHp: () => vehicleMaxHp,
+    getSelectedTravelVehicleId: () => selectedTravelVehicleId
   };
 });
