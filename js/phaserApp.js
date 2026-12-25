@@ -65,32 +65,6 @@ window.PhaserApp = (() => {
       }
     }
 
-    function processTouchInput(dt) {
-      if (!hooks.getTouchStick || hooks.isModalOpen()) return;
-      const stick = hooks.getTouchStick();
-      if (!stick || (!stick.x && !stick.y)) {
-        if (GameState.state.mode === 'lane') {
-          LaneRunner.setKey('KeyA', false);
-          LaneRunner.setKey('KeyD', false);
-        }
-        return;
-      }
-
-      const mode = GameState.state.mode;
-      if (mode === 'lane') {
-        LaneRunner.setKey('KeyA', stick.x < -0.18);
-        LaneRunner.setKey('KeyD', stick.x > 0.18);
-      } else if (mode === 'baseDefense') {
-        if (hooks.isTouchUnitMoveMode && hooks.isTouchUnitMoveMode()) {
-          BaseDefense.moveSelectedByVector(stick.x, stick.y, dt);
-        } else {
-          BaseDefense.panByWheel(-stick.x * 300 * dt, -stick.y * 300 * dt);
-        }
-      } else if (mode === 'explore') {
-        BuildingExplore.moveSelectedByVector(stick.x, stick.y, dt);
-      }
-    }
-
     if (state.pressed.includes(1) && (mode === 'baseDefense' || mode === 'explore')) {
       const input = mode === 'baseDefense' ? BaseDefense : BuildingExplore;
       input.onMouseDown(gamepadCursor.x, gamepadCursor.y, 2);
@@ -105,6 +79,32 @@ window.PhaserApp = (() => {
     if (mode === 'explore') {
       if (state.pressed.includes(2)) BuildingExplore.throwGrenade();
       if (state.pressed.includes(3)) BuildingExplore.deployMiniTurret();
+    }
+  }
+
+  function processTouchInput(dt) {
+    if (!hooks.getTouchStick || hooks.isModalOpen()) return;
+    const stick = hooks.getTouchStick();
+    if (!stick || (!stick.x && !stick.y)) {
+      if (GameState.state.mode === 'lane') {
+        LaneRunner.setKey('KeyA', false);
+        LaneRunner.setKey('KeyD', false);
+      }
+      return;
+    }
+
+    const mode = GameState.state.mode;
+    if (mode === 'lane') {
+      LaneRunner.setKey('KeyA', stick.x < -0.18);
+      LaneRunner.setKey('KeyD', stick.x > 0.18);
+    } else if (mode === 'baseDefense') {
+      if (hooks.isTouchUnitMoveMode && hooks.isTouchUnitMoveMode()) {
+        BaseDefense.moveSelectedByVector(stick.x, stick.y, dt);
+      } else {
+        BaseDefense.panByWheel(-stick.x * 300 * dt, -stick.y * 300 * dt);
+      }
+    } else if (mode === 'explore') {
+      BuildingExplore.moveSelectedByVector(stick.x, stick.y, dt);
     }
   }
 
